@@ -1,16 +1,8 @@
-/* 3D 弹窗：three 与模型工厂本地加载，触屏可旋转缩放；按站点路径还原 vendor 目录 */
-const HERE = location.pathname.replace(/\/[^/]*$/, "/") + "vendor/";
-let THREE=null, OrbitControls=null, buildModel=null, PAL=null, ROBOTS=null;
-
-async function boot(){
-  const modThree = await import(HERE + "three/three.module.js");
-  const modOrbit = await import(HERE + "controls/OrbitControls.js");
-  const modModels = await import(HERE + "robot-models.js");
-  const modData = await import(HERE + "app.js");
-  THREE = modThree; OrbitControls = modOrbit.OrbitControls;
-  buildModel = modModels.buildModel; PAL = modModels.PAL;
-  ROBOTS = modData.ROBOTS;
-}
+/* 3D 弹窗：three 与模型工厂本地加载，触屏可旋转缩放 */
+import * as THREE from "./three/three.module.js";
+import { OrbitControls } from "./controls/OrbitControls.js";
+import { buildModel, PAL } from "./robot-models.js";
+import { ROBOTS } from "./app.js";
 
 const overlay=document.getElementById("modelOverlay");
 const stage=document.getElementById("mStage");
@@ -139,22 +131,18 @@ function closeModel(){
   if(loopTimer){ clearInterval(loopTimer); loopTimer=0; }
 }
 
-boot().then(()=>{
-  document.querySelectorAll(".view3d").forEach(btn=>{
-    btn.addEventListener("click",()=>openModel(btn.dataset.id));
-  });
-  closeBtn.addEventListener("click",closeModel);
-  autoBtn.addEventListener("click",()=>{
-    if(!controls) return;
-    controls.autoRotate=!controls.autoRotate;
-    controls.autoRotateSpeed=1.4;
-    autoBtn.textContent=controls.autoRotate?"⏸ 停止环绕":"🔄 自动环绕";
-  });
-  resetBtn.addEventListener("click",()=>{ if(modelRoot) fitCamera(modelRoot); });
-  overlay.addEventListener("click",e=>{ if(e.target===overlay) closeModel(); });
-  addEventListener("keydown",e=>{ if(e.key==="Escape" && overlay.classList.contains("open")) closeModel(); });
-}).catch(err=>{
-  statusEl.textContent="3D 模块加载失败："+(err&&err.message||err);
+document.querySelectorAll(".view3d").forEach(btn=>{
+  btn.addEventListener("click",()=>openModel(btn.dataset.id));
 });
+closeBtn.addEventListener("click",closeModel);
+autoBtn.addEventListener("click",()=>{
+  if(!controls) return;
+  controls.autoRotate=!controls.autoRotate;
+  controls.autoRotateSpeed=1.4;
+  autoBtn.textContent=controls.autoRotate?"⏸ 停止环绕":"🔄 自动环绕";
+});
+resetBtn.addEventListener("click",()=>{ if(modelRoot) fitCamera(modelRoot); });
+overlay.addEventListener("click",e=>{ if(e.target===overlay) closeModel(); });
+addEventListener("keydown",e=>{ if(e.key==="Escape" && overlay.classList.contains("open")) closeModel(); });
 
 
