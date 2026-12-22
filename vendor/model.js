@@ -1,4 +1,4 @@
-/* 3D 弹窗：three 与模型工厂本地加载，触屏可旋转缩放；资源按站点子路径解析 */
+/* 3D 弹窗：three 与模型工厂本地加载，触屏可旋转缩放；按站点路径还原 vendor 目录 */
 const HERE = location.pathname.replace(/\/[^/]*$/, "/") + "vendor/";
 let THREE=null, OrbitControls=null, buildModel=null, PAL=null, ROBOTS=null;
 
