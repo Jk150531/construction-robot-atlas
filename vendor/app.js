@@ -136,6 +136,37 @@ function el(tag, cls, text){
   if(text!=null) e.textContent=text;
   return e;
 }
+/* 图片加载加固：jsDelivr 镜像优先 -> 同源兜底 -> 失败换占位，避免移动端并发破图 */
+const IMG_CDN="https://cdn.jsdelivr.net/gh/Jk150531/construction-robot-atlas@main/";
+function wireShot(im, path){
+  const tries=[IMG_CDN+path, path];
+  let k=0;
+  im.dataset.src=tries[0];
+  im.addEventListener("error",()=>{
+    k++;
+    if(k<tries.length){ im.src=tries[k]; }
+    else {
+      im.style.display="none";
+      const box=im.parentElement;
+      if(box && !box.querySelector(".imgph")){
+        const ph=document.createElement("span");
+        ph.className="imgph"; ph.textContent="实拍图暂时加载失败";
+        ph.setAttribute("style","position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;letter-spacing:.06em;color:rgba(242,245,249,.45);background:linear-gradient(135deg,#12161c,#0b0e13)");
+        box.appendChild(ph);
+      }
+    }
+  });
+  return im;
+}
+const picIO=("IntersectionObserver" in window) ? new IntersectionObserver((es)=>{
+  for(const e of es){ if(e.isIntersecting){ const i=e.target; if(i.dataset.src && !i.getAttribute("src")) i.src=i.dataset.src; picIO.unobserve(i); } }
+},{rootMargin:"500px 0px"}) : null;
+function lazyAttach(im){
+  im.loading="lazy"; im.decoding="async";
+  if(picIO) picIO.observe(im);
+  else if(im.dataset.src) im.src=im.dataset.src;
+  return im;
+}
 GROUPS.forEach(g=>{
   const a=el("a","gchip",g.title); a.href="#"+g.anchor; a.dataset.anchor=g.anchor;
   bar.appendChild(a);
@@ -158,7 +189,7 @@ GROUPS.forEach(g=>{
     idx++;
     const card=el("article", i===0 ? "card feature" : (i===1 ? "card wide" : "card"));
     const pic=el("div","pic");
-    const img=document.createElement("img"); img.src=r.photo; img.alt=r.name+"实拍参考"; img.loading="eager";
+    const img=document.createElement("img"); img.alt=r.name+"实拍参考"; wireShot(img, r.photo); lazyAttach(img);
     const no=el("span","idx"); const nb=el("b",null,String(idx).padStart(2,"0")); no.appendChild(nb);
     const tag=el("div","tag");
     r.tags.forEach(t=>tag.appendChild(el("span",null,t)));
