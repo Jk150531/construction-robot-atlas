@@ -213,8 +213,27 @@ function arm6Axis(T, baseColor, endKind, mEnd, mDark, opt){
   const wrist = C(T, 0.05, 0.05, 0.12, mDark, 0.58, 0.93, 0, 14); wrist.rotation.z = Math.PI/2; g.add(wrist);
 
   if(endKind === 'pad'){
-    const pad = C(T, padR, padR, 0.05, mEnd, 0.63, 0.93, 0, 22); pad.rotation.z = Math.PI/2; g.add(pad);
-    const padRim = Tor(T, padR, 0.012, mDark, 0.65, 0.93, 0); padRim.rotation.y = Math.PI/2; g.add(padRim);
+    const faceDown = opt.padFace === 'down';
+    const pad = C(T, padR, padR, 0.05, mEnd, 0.63, 0.93, 0, 22);
+    const padRim = Tor(T, padR, 0.012, mDark, 0.65, 0.93, 0);
+    if(faceDown){
+      /* 盘面朝下：吸附/压贴作业用，圆柱轴本来就是 +y，不额外旋转，机位看到的是盘侧面 + 下缘 */
+      pad.position.set(0.63, 0.9, 0);
+      padRim.rotation.x = Math.PI/2; padRim.position.set(0.63, 0.88, 0);
+    }else{
+      pad.rotation.z = Math.PI/2;
+      padRim.rotation.y = Math.PI/2;
+    }
+    g.add(pad); g.add(padRim);
+  }else if(endKind === 'tilehead'){
+    /* 铺贴吸压头：腕下吊一块带四条吸盘的压板（矩形压板比圆盘更像铺贴头，机位能看清板框与吸盘） */
+    g.add(B(T, 0.1, 0.08, 0.1, mDark, 0.63, 0.97, 0));
+    g.add(B(T, 0.3, 0.03, 0.3, mEnd, 0.63, 0.9, 0));
+    g.add(B(T, 0.32, 0.02, 0.02, mDark, 0.63, 0.92, 0.15));
+    g.add(B(T, 0.32, 0.02, 0.02, mDark, 0.63, 0.92, -0.15));
+    for(const dx of [-0.1, 0.1]) for(const dz of [-0.1, 0.1]){
+      g.add(C(T, 0.035, 0.045, 0.05, rawMat(T, PAL.dark, .8, .05), 0.63 + dx, 0.865, dz, 12));
+    }
   }else if(endKind === 'spray'){
     g.add(B(T, 0.17, 0.09, 0.09, mEnd, 0.63, 0.92, 0));
     const nozzle = C(T, 0.028, 0.045, 0.1, mDark, 0.73, 0.92, 0, 12); nozzle.rotation.z = Math.PI/2; g.add(nozzle);
@@ -651,7 +670,7 @@ function buildModel(T, id){
       }
       root.add(R(T, 0.62, 0.06, 0.24, rawMat(T, 0x7d868d, .5, .55), 0, 0.06, -0.76, 0.02));
       root.add(B(T, 0.5, 0.02, 0.02, mHazard, 0, 0.7, -0.33));
-      const armT = arm6Axis(T, PAL.dark, 'pad', rawMat(T, PAL.cyan, .45, .25), mDark, {padR:0.13});
+      const armT = arm6Axis(T, PAL.dark, 'tilehead', rawMat(T, PAL.cyan, .45, .25), mDark);
       armT.position.set(0.02, 0.8, 0.1);
       armT.rotation.y = 0.5;
       root.add(armT);
@@ -689,10 +708,18 @@ function buildModel(T, id){
       root.add(R(T, 0.6, 0.07, 0.54, mDark, 0, y1 + 0.03, 0, 0.02));
       /* 液压缸 */
       root.add(strut(T, [0, y0 + 0.05, 0.2], [0.02, y1 - 0.03, 0.06], 0.055, rawMat(T, PAL.red, .4, .3)));
-      /* 维修作业头：夹具盒 + 摄像头 + 天线 */
-      root.add(R(T, 0.26, 0.18, 0.4, mMain, 0, y1 + 0.16, 0.02, 0.02));
-      root.add(C(T, 0.045, 0.045, 0.1, emitMat(T, PAL.led, 1.0), 0, y1 + 0.16, 0.22, 10));
-      root.add(C(T, 0.03, 0.03, 0.2, matChrome(T), 0.15, y1 + 0.22, 0.02, 10));
+      /* 维修作业头：平台上的转台 + 立柱 + 横臂 + 朝机位的夹具头（双夹爪 + 摄像头 + 补光灯），
+         天线单独立在平台后角（原来天线从作业盒里穿出来，看着像盒子被剖开） */
+      root.add(C(T, 0.1, 0.11, 0.07, mDark, 0, y1 + 0.075, 0, 18));
+      root.add(B(T, 0.09, 0.26, 0.1, mDark, 0, y1 + 0.2, 0));
+      root.add(B(T, 0.1, 0.1, 0.22, mDark, 0, y1 + 0.31, -0.1));
+      root.add(R(T, 0.15, 0.14, 0.18, mMain, 0, y1 + 0.31, -0.24, 0.02));
+      root.add(B(T, 0.05, 0.12, 0.05, mDark, -0.06, y1 + 0.22, -0.3));
+      root.add(B(T, 0.05, 0.12, 0.05, mDark, 0.06, y1 + 0.22, -0.3));
+      const camR = C(T, 0.04, 0.04, 0.05, mDark, 0, y1 + 0.36, -0.33, 14); camR.rotation.x = Math.PI/2; root.add(camR);
+      root.add(C(T, 0.03, 0.03, 0.012, emitMat(T, PAL.led, 1.0), 0, y1 + 0.36, -0.36, 12));
+      root.add(dishLight(T, 0.13, y1 + 0.3, -0.28, PAL.amber, 0.02));
+      root.add(C(T, 0.02, 0.02, 0.22, matChrome(T), 0.21, y1 + 0.14, 0.2, 10));
       root.add(hose(T, [[0.26, y1 - 0.02, -0.14], [0.38, 0.86, -0.28], [0.26, 0.62, -0.3]], rawMat(T, PAL.green, .7, .1), 0.02));
       break;
     }
