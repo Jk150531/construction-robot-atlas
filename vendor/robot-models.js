@@ -493,26 +493,31 @@ function buildModel(T, id){
       break;
     }
     case 'screed': {
-      /* 刮尺总成：双摆臂从车体前面铰接到横梁两端，辊轴水平（原来忘旋转成了穿模立杆） */
-      const beamY = 0.52, beamZ = -0.8, halfW = 0.58;
-      root.add(R(T, 1.36, 0.12, 0.14, mDark, 0, beamY, beamZ, 0.02));
+      /* 刮尺总成：两根摆臂从车体前下沿压到贴地刮尺两端，刮尺直接压在作业面上，
+         振捣辊架在刮尺后上方、两端支耳落到刮尺上，整组从车身到地面连成一条 */
+      const bladeY = 0.1, bladeZ = -0.78;
+      /* 贴地刮尺本体 + 上沿压条 + 前缘刀口 */
+      root.add(R(T, 1.32, 0.14, 0.26, rawMat(T, 0x7d868d, .5, .6), 0, bladeY, bladeZ, 0.02));
+      root.add(B(T, 1.28, 0.02, 0.2, rawMat(T, 0x9aa4ac, .45, .5), 0, bladeY + 0.075, bladeZ));
+      root.add(B(T, 1.34, 0.03, 0.28, mDark, 0, bladeY + 0.085, bladeZ));
+      root.add(B(T, 0.94, 0.02, 0.02, mHazard, 0, bladeY + 0.108, bladeZ - 0.13));
+      root.add(B(T, 1.3, 0.05, 0.03, mDark, 0, bladeY - 0.07, bladeZ - 0.14));
+      /* 摆臂：车体前下沿铰座 -> 刮尺两端（左右各一，粗摆臂） */
       for(const sx of [-1, 1]){
-        root.add(B(T, 0.09, 0.1, 0.14, mDark, sx*0.3, 0.74, -0.3));
-        root.add(joint(T, mDark, sx*0.3, 0.74, -0.3, 0.05));
-        root.add(strut(T, [sx*0.3, 0.74, -0.3], [sx*halfW, beamY + 0.03, beamZ + 0.02], 0.06, mDark));
+        root.add(B(T, 0.1, 0.12, 0.18, mDark, sx*0.28, 0.44, -0.4));
+        root.add(joint(T, mDark, sx*0.28, 0.44, -0.4, 0.05));
+        root.add(strut(T, [sx*0.28, 0.44, -0.44], [sx*0.56, bladeY + 0.1, bladeZ + 0.06], 0.058, mDark));
       }
-      /* 贴地刮尺 + 前置辊（水平轴） */
-      root.add(R(T, 1.3, 0.07, 0.3, rawMat(T, PAL.blade, .5, .6), 0, 0.1, beamZ - 0.02, 0.02));
-      for(const sx of [-0.34, 0.34]) root.add(strut(T, [sx, 0.13, beamZ - 0.02], [sx, beamY - 0.06, beamZ - 0.02], 0.04, mDark));
-      const roller = C(T, 0.07, 0.07, 1.2, rawMat(T, PAL.blade, .42, .68), 0, 0.22, beamZ + 0.13, 22);
+      /* 振捣辊：水平轴，架在刮尺后上方，两端支耳落到刮尺上 */
+      const rollY = 0.27, rollZ = bladeZ + 0.24;
+      const roller = C(T, 0.07, 0.07, 0.62, rawMat(T, PAL.blade, .42, .68), 0, rollY, rollZ, 22);
       roller.rotation.z = Math.PI/2; root.add(roller);
-      const axle = C(T, 0.032, 0.032, 1.26, mHub, 0, 0.22, beamZ + 0.13, 12);
+      const axle = C(T, 0.028, 0.028, 0.68, mHub, 0, rollY, rollZ, 12);
       axle.rotation.z = Math.PI/2; root.add(axle);
-      for(const sx of [-0.5, 0.5]){
-        root.add(B(T, 0.05, 0.17, 0.1, mDark, sx, 0.3, beamZ + 0.13));
-        root.add(strut(T, [sx, beamY - 0.05, beamZ], [sx, 0.34, beamZ + 0.13], 0.042, mDark));
+      for(const sx of [-0.31, 0.31]){
+        root.add(B(T, 0.05, 0.16, 0.1, mDark, sx, rollY - 0.07, rollZ));
+        root.add(strut(T, [sx, rollY - 0.12, rollZ], [sx*1.1, bladeY + 0.09, bladeZ + 0.05], 0.04, mDark));
       }
-      root.add(B(T, 0.92, 0.02, 0.02, mHazard, 0, beamY + 0.08, beamZ - 0.06));
       break;
     }
     case 'panelMove': {
@@ -631,16 +636,19 @@ function buildModel(T, id){
       const hopper = R(T, 0.62, 0.44, 0.52, mMain, 0, 0.56, 0.06, 0.04);
       hopper.rotation.x = -0.3; root.add(hopper);
       root.add(R(T, 0.6, 0.04, 0.5, mDark, 0, 0.76, 0.02, 0.02));
-      /* 前置抹浆板：双支臂 + 贴地刮板 + 浆料斗（原来是斜插在车身侧面的薄片） */
-      root.add(R(T, 0.46, 0.26, 0.3, mMain, 0, 0.58, -0.44, 0.03));
-      root.add(B(T, 0.5, 0.06, 0.08, mDark, 0, 0.16, -0.64));
+      /* 前置抹浆板：车头短颈把浆料斗顶出车外（露在车体前面看得见），两根立柱再撑到贴地刮板 */
+      root.add(B(T, 0.36, 0.22, 0.28, mDark, 0, 0.5, -0.44));
+      root.add(R(T, 0.5, 0.24, 0.36, mMain, 0, 0.52, -0.52, 0.03));
+      root.add(R(T, 0.52, 0.04, 0.38, mDark, 0, 0.66, -0.52, 0.02));
+      root.add(B(T, 0.16, 0.06, 0.14, mDark, 0, 0.4, -0.68));
+      root.add(B(T, 0.52, 0.06, 0.08, mDark, 0, 0.16, -0.72));
       for(const sx of [-0.2, 0.2]){
-        root.add(S(T, 0.035, mDark, sx, 0.48, -0.5, 12));
-        root.add(strut(T, [sx, 0.48, -0.5], [sx, 0.17, -0.64], 0.05, mDark));
-        root.add(B(T, 0.06, 0.06, 0.1, mDark, sx, 0.48, -0.5));
+        root.add(S(T, 0.04, mDark, sx, 0.42, -0.6, 12));
+        root.add(strut(T, [sx, 0.4, -0.6], [sx, 0.17, -0.71], 0.055, mDark));
+        root.add(B(T, 0.07, 0.07, 0.1, mDark, sx, 0.4, -0.6));
       }
-      root.add(R(T, 0.62, 0.06, 0.24, rawMat(T, PAL.blade, .5, .55), 0, 0.1, -0.68, 0.02));
-      root.add(B(T, 0.5, 0.02, 0.02, mHazard, 0, 0.66, -0.52));
+      root.add(R(T, 0.62, 0.06, 0.24, rawMat(T, 0x7d868d, .5, .55), 0, 0.06, -0.76, 0.02));
+      root.add(B(T, 0.5, 0.02, 0.02, mHazard, 0, 0.7, -0.33));
       const armT = arm6Axis(T, PAL.dark, 'pad', rawMat(T, PAL.cyan, .45, .25), mDark, {padR:0.13});
       armT.position.set(0.02, 0.8, 0.1);
       armT.rotation.y = 0.5;
