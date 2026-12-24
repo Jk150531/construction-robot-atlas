@@ -552,6 +552,11 @@ function buildModel(T, id){
       }
       root.add(R(T, 0.54, 0.82, 0.05, rawMat(T, 0xdfe4e8, .85, .04), 0, 1.26, -0.36, 0.012));
       root.add(B(T, 0.56, 0.02, 0.02, mHazard, 0, 0.9, -0.33));
+      /* 夹持臂：两根侧挡边各伸出一段前臂 + 压块咬住条板两侧（原来夹持臂在车身另一侧，条板等于没人扶） */
+      for(const sx of [-1, 1]){
+        root.add(strut(T, [sx*0.28, 1.2, -0.26], [sx*0.28, 1.2, -0.37], 0.05, mDark));
+        root.add(B(T, 0.07, 0.12, 0.05, mDark, sx*0.28, 1.2, -0.39));
+      }
       break;
     }
     case 'panelInstall': {
