@@ -233,7 +233,7 @@ function gantry(T, mFrame, mHyd, panelMatIn, withPanel){
   const g = new T.Group();
   for(const xx of [-0.32, 0.32]){
     g.add(R(T, 0.09, 1.34, 0.09, mFrame, xx, 0.67, 0, 0.02));
-    g.add(B(T, 0.11, 0.06, 0.11, mFrame, xx, 0.02, 0));
+    g.add(B(T, 0.11, 0.06, 0.11, mFrame, xx, 0.035, 0));
     g.add(B(T, 0.11, 0.06, 0.11, mFrame, xx, 1.32, 0));
   }
   g.add(R(T, 0.76, 0.09, 0.1, mFrame, 0, 1.3, 0, 0.02));
@@ -441,7 +441,7 @@ function buildModel(T, id){
         const a = i/3*Math.PI*2 + 0.5;
         const top = [Math.cos(a)*legR, hubY, Math.sin(a)*legR];
         const mid = [Math.cos(a)*(footR*0.6), hubY*0.5, Math.sin(a)*(footR*0.6)];
-        const bot = [Math.cos(a)*footR, 0.045, Math.sin(a)*footR];
+        const bot = [Math.cos(a)*footR, 0.03, Math.sin(a)*footR];
         root.add(strut(T, top, mid, 0.05, mMain));
         root.add(strut(T, mid, bot, 0.038, rawMat(T, PAL.silver, .35, .6)));
         const kN = S(T, 0.035, mDark, mid[0], mid[1], mid[2], 12); root.add(kN);
@@ -452,16 +452,19 @@ function buildModel(T, id){
       root.add(C(T, 0.1, 0.1, 0.05, mHub, 0, hubY + 0.05, 0, 18));
       /* 仪器头 */
       root.add(R(T, 0.34, 0.36, 0.3, mMain, 0, hubY + 0.28, 0, 0.05));
-      root.add(R(T, 0.29, 0.09, 0.26, mAccent, 0, hubY + 0.5, 0, 0.03));
-      /* 镜筒 */
-      const tube = C(T, 0.072, 0.072, 0.15, mDark, 0, hubY + 0.28, 0.21, 18); tube.rotation.x = Math.PI/2; root.add(tube);
-      const lens = C(T, 0.06, 0.06, 0.02, emitMat(T, PAL.led, .55), 0, hubY + 0.28, 0.295, 18); lens.rotation.x = Math.PI/2; root.add(lens);
-      /* 提手 */
-      for(const sx of [-0.17, 0.17]) root.add(C(T, 0.017, 0.017, 0.14, mHub, sx, hubY + 0.56, 0, 10));
-      root.add(B(T, 0.38, 0.022, 0.028, mHub, 0, hubY + 0.63, 0));
-      /* 屏幕 + 按键 */
-      root.add(B(T, 0.16, 0.1, 0.012, emitMat(T, 0x2a7fa8, .35), 0, hubY + 0.24, -0.155));
-      for(let i=0;i<3;i++) root.add(B(T, 0.03, 0.02, 0.012, mDark, -0.06 + i*0.06, hubY + 0.15, -0.155));
+      /* 顶盖：深色窄盖 + 浅色饰边，不再是一块压顶白板 */
+      root.add(R(T, 0.3, 0.05, 0.26, mDark, 0, hubY + 0.485, 0, 0.02));
+      root.add(B(T, 0.32, 0.018, 0.28, mAccent, 0, hubY + 0.512, 0));
+      /* 镜筒：改朝机位一侧（-z），镜头正面可见 */
+      const tube = C(T, 0.072, 0.072, 0.16, mDark, 0, hubY + 0.26, -0.22, 18); tube.rotation.x = Math.PI/2; root.add(tube);
+      const lens = C(T, 0.062, 0.062, 0.02, emitMat(T, PAL.led, .55), 0, hubY + 0.26, -0.305, 18); lens.rotation.x = Math.PI/2; root.add(lens);
+      root.add(Tor(T, 0.078, 0.01, mHub, 0, hubY + 0.26, -0.3));
+      /* 提手：两根立柱落在机身两侧、横杆在顶上，不再从顶盖里长出来 */
+      for(const sx of [-0.19, 0.19]) root.add(C(T, 0.018, 0.018, 0.2, mHub, sx, hubY + 0.6, 0.02, 10));
+      root.add(B(T, 0.42, 0.024, 0.03, mHub, 0, hubY + 0.7, 0.02));
+      /* 屏幕 + 按键（朝机位面） */
+      root.add(B(T, 0.15, 0.075, 0.012, emitMat(T, 0x2a7fa8, .35), 0, hubY + 0.43, -0.153));
+      for(let i=0;i<3;i++) root.add(B(T, 0.03, 0.02, 0.012, mDark, -0.06 + i*0.06, hubY + 0.12, -0.153));
       break;
     }
   }
@@ -718,20 +721,22 @@ function buildModel(T, id){
     }
     case 'measure': {
       /* 测距传感仓 + 短天线 + 指示灯 */
-      root.add(R(T, 0.14, 0.1, 0.1, mDark, -0.12, 1.2, 0.19, 0.02));
-      root.add(C(T, 0.04, 0.04, 0.02, emitMat(T, PAL.led, .8), -0.12, 1.2, 0.25, 12));
-      root.add(B(T, 0.12, 0.02, 0.02, mHazard, 0, 1.36, 0.16));
+      root.add(R(T, 0.14, 0.1, 0.1, mDark, -0.13, 1.22, -0.2, 0.02));
+      root.add(C(T, 0.04, 0.04, 0.02, emitMat(T, PAL.led, .8), -0.13, 1.22, -0.26, 12));
+      root.add(B(T, 0.12, 0.02, 0.02, mHazard, 0, 1.38, -0.157));
       const mastM = sensorMast(T, 0.2); mastM.position.set(0.14, 1.46, -0.04); root.add(mastM);
       root.add(C(T, 0.028, 0.028, 0.05, emitMat(T, PAL.amber, 1.2), 0.14, 1.7, -0.04, 10));
       break;
     }
     case 'layOut': {
-      /* 放样：激光头 + 显示屏 + 状态灯带 */
-      const mastL = sensorMast(T, 0.16); mastL.position.set(0.16, 1.46, 0.02); root.add(mastL);
-      const head = C(T, 0.055, 0.055, 0.09, mDark, 0, 1.3, 0.24, 16); head.rotation.x = Math.PI/2; root.add(head);
-      root.add(dishLight(T, 0, 1.3, 0.29, PAL.amber, 0.022));
-      for(let i=0;i<4;i++) root.add(B(T, 0.05, 0.014, 0.012, mAccent, -0.075 + i*0.05, 1.2, -0.155));
-      root.add(B(T, 0.14, 0.02, 0.02, mHazard, 0, 1.1, 0.155));
+      /* 放样：顶部激光发射头（朝下打点）+ 天线 + 墙面小灯带 */
+      const mastL = sensorMast(T, 0.16); mastL.position.set(-0.15, 1.46, 0.06); root.add(mastL);
+      root.add(C(T, 0.062, 0.072, 0.12, mDark, 0.16, 1.6, -0.05, 16));
+      root.add(C(T, 0.052, 0.052, 0.02, emitMat(T, PAL.amber, 1.1), 0.16, 1.53, -0.05, 14));
+      root.add(Tor(T, 0.07, 0.008, mHub, 0.16, 1.6, -0.05));
+      root.add(B(T, 0.06, 0.05, 0.06, mDark, 0.16, 1.5, -0.05));
+      for(let i=0;i<4;i++) root.add(B(T, 0.05, 0.014, 0.012, mAccent, -0.075 + i*0.05, 1.24, -0.153));
+      root.add(B(T, 0.14, 0.02, 0.02, mHazard, 0, 1.1, -0.157));
       break;
     }
   }
