@@ -2,7 +2,16 @@
 import * as THREE from "./three/three.module.js";
 import { OrbitControls } from "./controls/OrbitControls.js";
 import { buildModel, PAL } from "./robot-models.js";
+import { GLTFLoader } from "./loaders/GLTFLoader.js";
+import { MeshoptDecoder } from "./libs/meshopt_decoder.module.js";
 import { ROBOTS } from "./app.js";
+
+/* 真机级 GLB（混元图生 3D 重建产物，落在 vendor/models/real/）。有真机模型的机型优先走真机，
+   没有的继续用程序化结构模型兜底，保证 15 台都能点开 */
+const REAL_IDS=["level","screed","grind","coat","facade","measure","layOut"];
+/* 用 import.meta.url 拼绝对地址：FileLoader 是相对页面解析的，写相对路径在子目录部署时会 404 */
+const REAL_MODELS={};
+REAL_IDS.forEach(id=>{ REAL_MODELS[id]=new URL("./models/real/"+id+".glb",import.meta.url).href; });
 
 const overlay=document.getElementById("modelOverlay");
 const stage=document.getElementById("mStage");
@@ -191,8 +200,21 @@ function fitCamera(root){
   keyLight.target.updateMatrixWorld();
 }
 
-function loadModel(id){
-  disposeModel();
+/* 统一归一化：居中 → 等比缩到 1.7 单位 → 底面落到地面，真机模型与程序化模型共用同一套取景 */
+function normalizeRoot(root){
+  const box=new THREE.Box3().setFromObject(root);
+  const size=box.getSize(new THREE.Vector3());
+  const center=box.getCenter(new THREE.Vector3());
+  const maxDim=Math.max(size.x,size.y,size.z)||1;
+  root.position.set(-center.x,-center.y,-center.z);
+  root.scale.setScalar(1.7/maxDim);
+  root.updateMatrixWorld(true);
+  const b2=new THREE.Box3().setFromObject(root);
+  root.position.y-=b2.min.y;
+  root.updateMatrixWorld(true);
+}
+
+function loadProcedural(id){
   let root;
   try{
     root=buildModel(THREE,id);
@@ -200,16 +222,55 @@ function loadModel(id){
     statusEl.textContent="构建异常："+(e&&e.message||e)+" @"+(e&&e.stack?String(e.stack).split("\n")[1]:"");
     return;
   }
-  const box=new THREE.Box3().setFromObject(root);
-  const size=box.getSize(new THREE.Vector3());
-  const center=box.getCenter(new THREE.Vector3());
-  const maxDim=Math.max(size.x,size.y,size.z)||1;
-  root.position.sub(center);
-  root.scale.setScalar(1.7/maxDim);
-  root.updateMatrixWorld(true);
+  normalizeRoot(root);
   modelRoot=root;
   scene.add(modelRoot);
   fitCamera(modelRoot);
+  statusEl.textContent="就绪 · 程序化结构模型，部件与配色对照真机实拍图";
+}
+
+let gltfLoader=null, loadSeq=0;
+
+function loadReal(id,token){
+  if(!gltfLoader){ gltfLoader=new GLTFLoader(); gltfLoader.setMeshoptDecoder(MeshoptDecoder); }
+  statusEl.textContent="真机模型载入中…";
+  gltfLoader.load(REAL_MODELS[id],g=>{
+    if(token!==loadSeq) return;              /* 用户已经切到别的机型，丢掉这次结果 */
+    const root=g.scene;
+    root.traverse(o=>{
+      if(!o.isMesh) return;
+      o.castShadow=true; o.receiveShadow=true;
+      const ms=Array.isArray(o.material)?o.material:[o.material];
+      ms.forEach(m=>{
+        if(!m) return;
+        m.envMapIntensity=1.0;
+        if(m.map && THREE.SRGBColorSpace && "colorSpace" in m.map) m.map.colorSpace=THREE.SRGBColorSpace;
+        m.needsUpdate=true;
+      });
+    });
+    normalizeRoot(root);
+    modelRoot=root;
+    scene.add(modelRoot);
+    fitCamera(modelRoot);
+    let tris=0;
+    root.traverse(o=>{ if(o.isMesh&&o.geometry){ const p=o.geometry.attributes.position; if(p) tris+=p.count/3; } });
+    statusEl.textContent="就绪 · 真机级 3D 扫描模型（约 "+Math.round(tris/1000)+"k 三角面），可旋转查看";
+  },ev=>{
+    if(token!==loadSeq) return;
+    if(ev && ev.total) statusEl.textContent="真机模型载入中… "+Math.round(ev.loaded/ev.total*100)+"%";
+  },err=>{
+    if(token!==loadSeq) return;
+    const msg=(err&&(err.message||err.type))||String(err);
+    loadProcedural(id);
+    statusEl.textContent="真机模型载入失败（"+msg+"），已回退结构模型";
+  });
+}
+
+function loadModel(id){
+  disposeModel();
+  const token=++loadSeq;
+  if(REAL_MODELS[id]) loadReal(id,token);
+  else loadProcedural(id);
 }
 
 function openModel(id){
@@ -238,7 +299,6 @@ function openModel(id){
   }).then(()=>{
     resize();
     loadModel(id);
-    statusEl.textContent="就绪 · 程序化结构模型，部件与配色对照真机实拍图";
   }).catch(err=>{
     statusEl.textContent="模型加载失败："+(err&&err.message||err);
   });
