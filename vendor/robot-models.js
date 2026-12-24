@@ -192,7 +192,9 @@ function joint(T, mFrame, x, y, z, r=0.05){
   const j = C(T, r, r, r*1.9, mFrame, x, y, z, 16); j.rotation.z = Math.PI/2; return j;
 }
 
-function arm6Axis(T, baseColor, endKind, mEnd, mDark){
+function arm6Axis(T, baseColor, endKind, mEnd, mDark, opt){
+  opt = opt || {};
+  const padR = opt.padR || 0.17;
   const g = new T.Group();
   const mArm = panelMat(T, baseColor, .38, .35);
   /* 底座转台 */
@@ -211,8 +213,8 @@ function arm6Axis(T, baseColor, endKind, mEnd, mDark){
   const wrist = C(T, 0.05, 0.05, 0.12, mDark, 0.58, 0.93, 0, 14); wrist.rotation.z = Math.PI/2; g.add(wrist);
 
   if(endKind === 'pad'){
-    const pad = C(T, 0.17, 0.17, 0.05, mEnd, 0.63, 0.93, 0, 22); pad.rotation.z = Math.PI/2; g.add(pad);
-    const padRim = Tor(T, 0.17, 0.012, mDark, 0.65, 0.93, 0); padRim.rotation.y = Math.PI/2; g.add(padRim);
+    const pad = C(T, padR, padR, 0.05, mEnd, 0.63, 0.93, 0, 22); pad.rotation.z = Math.PI/2; g.add(pad);
+    const padRim = Tor(T, padR, 0.012, mDark, 0.65, 0.93, 0); padRim.rotation.y = Math.PI/2; g.add(padRim);
   }else if(endKind === 'spray'){
     g.add(B(T, 0.17, 0.09, 0.09, mEnd, 0.63, 0.92, 0));
     const nozzle = C(T, 0.028, 0.045, 0.1, mDark, 0.73, 0.92, 0, 12); nozzle.rotation.z = Math.PI/2; g.add(nozzle);
@@ -476,21 +478,38 @@ function buildModel(T, id){
       break;
     }
     case 'screed': {
-      const a1 = R(T, 0.09, 0.09, 0.8, mDark, 0, 0.72, -0.52, 0.02);
-      a1.rotation.x = 0.5; root.add(a1);
-      /* 抹平横梁 + 辊 */
-      root.add(R(T, 1.3, 0.1, 0.12, mDark, 0, 0.4, -0.95, 0.02));
-      const roller = C(T, 0.075, 0.075, 1.24, rawMat(T, PAL.blade, .42, .68), 0, 0.28, -1.02, 22);
+      /* 刮尺总成：双摆臂从车体前面铰接到横梁两端，辊轴水平（原来忘旋转成了穿模立杆） */
+      const beamY = 0.52, beamZ = -0.8, halfW = 0.58;
+      root.add(R(T, 1.36, 0.12, 0.14, mDark, 0, beamY, beamZ, 0.02));
+      for(const sx of [-1, 1]){
+        root.add(B(T, 0.09, 0.1, 0.14, mDark, sx*0.3, 0.74, -0.3));
+        root.add(joint(T, mDark, sx*0.3, 0.74, -0.3, 0.05));
+        root.add(strut(T, [sx*0.3, 0.74, -0.3], [sx*halfW, beamY + 0.03, beamZ + 0.02], 0.06, mDark));
+      }
+      /* 贴地刮尺 + 前置辊（水平轴） */
+      root.add(R(T, 1.3, 0.07, 0.3, rawMat(T, PAL.blade, .5, .6), 0, 0.1, beamZ - 0.02, 0.02));
+      for(const sx of [-0.34, 0.34]) root.add(strut(T, [sx, 0.13, beamZ - 0.02], [sx, beamY - 0.06, beamZ - 0.02], 0.04, mDark));
+      const roller = C(T, 0.07, 0.07, 1.2, rawMat(T, PAL.blade, .42, .68), 0, 0.22, beamZ + 0.13, 22);
       roller.rotation.z = Math.PI/2; root.add(roller);
-      root.add(C(T, 0.05, 0.05, 1.26, mHub, 0, 0.28, -1.02, 12));
-      for(const sx of [-0.62, 0.62]) root.add(B(T, 0.04, 0.16, 0.14, mDark, sx, 0.28, -1.02));
+      const axle = C(T, 0.032, 0.032, 1.26, mHub, 0, 0.22, beamZ + 0.13, 12);
+      axle.rotation.z = Math.PI/2; root.add(axle);
+      for(const sx of [-0.5, 0.5]){
+        root.add(B(T, 0.05, 0.17, 0.1, mDark, sx, 0.3, beamZ + 0.13));
+        root.add(strut(T, [sx, beamY - 0.05, beamZ], [sx, 0.34, beamZ + 0.13], 0.042, mDark));
+      }
+      root.add(B(T, 0.92, 0.02, 0.02, mHazard, 0, beamY + 0.08, beamZ - 0.06));
       break;
     }
     case 'panelMove': {
       root.add(gantry(T, mDark, rawMat(T, PAL.red, .4, .3), mAccent, false));
-      /* 条板托架 */
-      for(const zz of [-0.16, 0.16]) root.add(B(T, 0.9, 0.05, 0.06, mDark, 0, 0.42, zz));
-      root.add(B(T, 0.06, 0.4, 1.0, mDark, -0.42, 0.62, 0));
+      /* 条板托架：托板 + 侧挡边 + 与立柱的连接梁，架上放一块待运条板 */
+      root.add(B(T, 0.66, 0.06, 0.14, mDark, 0, 0.86, -0.26));
+      for(const sx of [-1, 1]){
+        root.add(B(T, 0.06, 0.62, 0.06, mDark, sx*0.28, 1.18, -0.28));
+        root.add(B(T, 0.06, 0.05, 0.18, mDark, sx*0.28, 0.89, -0.22));
+      }
+      root.add(R(T, 0.54, 0.82, 0.05, rawMat(T, 0xdfe4e8, .85, .04), 0, 1.26, -0.36, 0.012));
+      root.add(B(T, 0.56, 0.02, 0.02, mHazard, 0, 0.9, -0.33));
       break;
     }
     case 'panelInstall': {
@@ -527,46 +546,80 @@ function buildModel(T, id){
       break;
     }
     case 'coat': {
-      const a2 = R(T, 0.09, 0.09, 0.76, mDark, 0, 0.66, -0.48, 0.02);
-      a2.rotation.x = 0.46; root.add(a2);
-      /* 涂敷辊架 */
-      root.add(R(T, 1.0, 0.12, 0.14, mDark, 0, 0.42, -0.9, 0.02));
-      const roll = C(T, 0.09, 0.09, 1.0, rawMat(T, 0x2f6d86, .55, .3), 0, 0.24, -0.94, 20);
+      /* 涂敷辊架：双摆臂 + 横梁 + 水平辊轴 + 供料软管 */
+      const beamY = 0.54, beamZ = -0.72;
+      root.add(R(T, 1.06, 0.12, 0.14, mDark, 0, beamY, beamZ, 0.02));
+      for(const sx of [-1, 1]){
+        root.add(B(T, 0.09, 0.1, 0.14, mDark, sx*0.3, 0.76, -0.3));
+        root.add(joint(T, mDark, sx*0.3, 0.76, -0.3, 0.05));
+        root.add(strut(T, [sx*0.3, 0.76, -0.3], [sx*0.5, beamY + 0.02, beamZ + 0.03], 0.06, mDark));
+      }
+      const roll = C(T, 0.1, 0.1, 1.0, rawMat(T, 0x2f6d86, .55, .3), 0, 0.28, beamZ - 0.04, 20);
       roll.rotation.z = Math.PI/2; root.add(roll);
-      for(const sx of [-0.5, 0.5]) root.add(B(T, 0.05, 0.2, 0.16, mDark, sx, 0.3, -0.9));
-      /* 涂料箱 */
-      root.add(R(T, 0.44, 0.24, 0.42, mAccent, 0, 0.95, 0.12, 0.03));
-      root.add(C(T, 0.05, 0.05, 0.1, mDark, 0, 1.09, 0.12, 12));
+      const rollAxle = C(T, 0.036, 0.036, 1.08, mHub, 0, 0.28, beamZ - 0.04, 12);
+      rollAxle.rotation.z = Math.PI/2; root.add(rollAxle);
+      for(const sx of [-0.46, 0.46]){
+        root.add(B(T, 0.06, 0.22, 0.12, mDark, sx, 0.38, beamZ - 0.04));
+        root.add(strut(T, [sx, beamY - 0.06, beamZ], [sx, 0.44, beamZ - 0.04], 0.045, mDark));
+      }
+      /* 涂料箱 + 出料口 + 送料软管 */
+      root.add(R(T, 0.44, 0.26, 0.4, mAccent, 0, 0.95, 0.14, 0.03));
+      root.add(C(T, 0.05, 0.05, 0.1, mDark, 0, 1.1, 0.14, 12));
+      root.add(hose(T, [[0.14, 1.02, 0.06], [0.22, 0.82, -0.3], [0.16, 0.6, -0.62]], mHose, 0.022));
       break;
     }
     case 'putty': {
       root.add(R(T, 0.46, 0.96, 0.46, mMain, 0.2, 1.06, 0, 0.05));
       root.add(R(T, 0.4, 0.06, 0.4, mAccent, 0.2, 1.55, 0, 0.03));
-      /* 料桶 */
-      root.add(C(T, 0.16, 0.16, 0.34, mAccent, 0.2, 0.72, 0.3, 18));
-      root.add(hose(T, [[0.36, 1.1, 0.16], [0.06, 1.2, 0.24], [-0.06, 0.9, 0.12]], mHose, 0.02));
-      const armP = arm6Axis(T, PAL.orange, 'pad', mEnd, mDark);
-      armP.position.set(-0.12, 0.6, 0.04); root.add(armP);
+      /* 料桶：右侧挂桶 + 托架 + 卡箍 */
+      root.add(C(T, 0.13, 0.13, 0.3, mAccent, 0.52, 0.62, 0.14, 18));
+      root.add(C(T, 0.135, 0.135, 0.03, mDark, 0.52, 0.76, 0.14, 18));
+      root.add(B(T, 0.12, 0.04, 0.34, mDark, 0.44, 0.46, 0.14));
+      root.add(hose(T, [[0.46, 0.74, 0.1], [0.2, 0.92, -0.12], [0.02, 0.88, -0.22]], mHose, 0.02));
+      /* 打磨机械臂：车顶左前起臂，斜向前右，端部打磨盘朝作业面 */
+      const armP = arm6Axis(T, PAL.orange, 'pad', mEnd, mDark, {padR:0.12});
+      armP.position.set(-0.32, 0.8, -0.16);
+      armP.rotation.y = 0.7;
+      armP.scale.set(0.85, 0.78, 0.85);
+      root.add(armP);
       break;
     }
     case 'paint': {
       root.add(R(T, 0.48, 1.18, 0.48, mMain, 0.2, 1.18, 0, 0.05));
       root.add(R(T, 0.42, 0.06, 0.42, mAccent, 0.2, 1.79, 0, 0.03));
       root.add(B(T, 0.18, 0.02, 0.02, mHazard, 0.2, 1.5, 0.245));
-      root.add(C(T, 0.15, 0.15, 0.3, mAccent, 0.2, 0.78, -0.28, 18));
+      /* 涂料桶：右侧挂桶 + 托架 + 卡箍 */
+      root.add(C(T, 0.13, 0.13, 0.32, mAccent, 0.52, 0.63, 0.16, 18));
+      root.add(C(T, 0.135, 0.135, 0.03, mDark, 0.52, 0.78, 0.16, 18));
+      root.add(B(T, 0.12, 0.04, 0.34, mDark, 0.44, 0.46, 0.16));
+      for(const sx of [-1, 1]) root.add(B(T, 0.03, 0.16, 0.03, mDark, 0.52, 0.5, 0.16 + sx*0.12));
+      /* 喷涂机械臂：车顶左前起臂，斜向前右，喷枪朝外 */
       const armPa = arm6Axis(T, PAL.orange, 'spray', mEnd, mDark);
-      armPa.position.set(-0.14, 0.64, 0.02); root.add(armPa);
+      armPa.position.set(-0.32, 0.8, -0.16);
+      armPa.rotation.y = 0.7;
+      armPa.scale.set(0.85, 0.78, 0.85);
+      root.add(armPa);
+      root.add(hose(T, [[0.46, 0.78, 0.14], [0.16, 1.0, -0.16], [-0.04, 0.94, -0.26]], mHose, 0.02));
       break;
     }
     case 'tile': {
       const hopper = R(T, 0.62, 0.44, 0.52, mMain, 0, 0.56, 0.06, 0.04);
       hopper.rotation.x = -0.3; root.add(hopper);
       root.add(R(T, 0.6, 0.04, 0.5, mDark, 0, 0.76, 0.02, 0.02));
-      /* 取砖仓斜面 */
-      const ramp = R(T, 0.5, 0.04, 0.62, mAccent, 0, 0.34, -0.42, 0.02);
-      ramp.rotation.x = 0.5; root.add(ramp);
-      const armT = arm6Axis(T, PAL.dark, 'pad', rawMat(T, PAL.cyan, .45, .25), mDark);
-      armT.position.set(0.02, 0.72, 0.08); root.add(armT);
+      /* 前置抹浆板：双支臂 + 贴地刮板 + 浆料斗（原来是斜插在车身侧面的薄片） */
+      root.add(R(T, 0.46, 0.26, 0.3, mMain, 0, 0.58, -0.44, 0.03));
+      root.add(B(T, 0.5, 0.06, 0.08, mDark, 0, 0.16, -0.64));
+      for(const sx of [-0.2, 0.2]){
+        root.add(S(T, 0.035, mDark, sx, 0.48, -0.5, 12));
+        root.add(strut(T, [sx, 0.48, -0.5], [sx, 0.17, -0.64], 0.05, mDark));
+        root.add(B(T, 0.06, 0.06, 0.1, mDark, sx, 0.48, -0.5));
+      }
+      root.add(R(T, 0.62, 0.06, 0.24, rawMat(T, PAL.blade, .5, .55), 0, 0.1, -0.68, 0.02));
+      root.add(B(T, 0.5, 0.02, 0.02, mHazard, 0, 0.66, -0.52));
+      const armT = arm6Axis(T, PAL.dark, 'pad', rawMat(T, PAL.cyan, .45, .25), mDark, {padR:0.13});
+      armT.position.set(0.02, 0.8, 0.1);
+      armT.rotation.y = 0.5;
+      root.add(armT);
       break;
     }
     case 'pipeDetect': {
@@ -576,21 +629,34 @@ function buildModel(T, id){
       root.add(dishLight(T, 0.14, 0.99, 0.06, 0xfff2b0, 0.03));
       root.add(dishLight(T, -0.14, 0.99, 0.06, 0xfff2b0, 0.03));
       root.add(C(T, 0.06, 0.06, 0.1, mDark, 0, 0.52, 0, 14));
-      /* 线缆盘 */
-      const reel = C(T, 0.16, 0.16, 0.3, mDark, 0.42, 0.42, 0.2, 18); reel.rotation.z = Math.PI/2; root.add(reel);
-      root.add(hose(T, [[0.42, 0.5, 0.34], [0.2, 0.3, 0.42], [-0.1, 0.2, 0.5]], mHose, 0.014));
+      /* 线缆盘：贴住车体侧面并加固定支架 */
+      const reel = C(T, 0.14, 0.14, 0.26, mDark, 0.26, 0.46, 0.18, 18); reel.rotation.z = Math.PI/2; root.add(reel);
+      root.add(B(T, 0.06, 0.12, 0.18, mDark, 0.12, 0.46, 0.18));
+      root.add(hose(T, [[0.3, 0.5, 0.3], [0.16, 0.32, 0.4], [-0.08, 0.22, 0.44]], mHose, 0.014));
       break;
     }
     case 'pipeRepair': {
-      /* 剪式升降 */
-      for(const sx of [-1, 1]){
-        const s1 = R(T, 0.05, 0.62, 0.05, mDark, sx*0.1, 0.62, 0, 0.01);
-        s1.rotation.z = sx*0.5; root.add(s1);
+      /* 剪叉升降：上下平台 + 两对交叉臂 + 端部铰销 + 中铰轴 + 液压缸 + 线缆 */
+      const y0 = 0.6, y1 = 1.06, armX = 0.22;
+      root.add(R(T, 0.58, 0.06, 0.52, mDark, 0, y0, 0, 0.02));
+      for(const zc of [-0.12, 0.12]){
+        root.add(strut(T, [-armX, y0 + 0.02, zc], [armX, y1 - 0.02, zc], 0.05, mDark));
+        root.add(strut(T, [armX, y0 + 0.02, zc], [-armX, y1 - 0.02, zc], 0.05, mDark));
+        for(const px of [-armX, armX]) for(const py of [y0 + 0.02, y1 - 0.02]){
+          const pin = C(T, 0.028, 0.028, 0.075, mHub, px, py, zc, 10);
+          pin.rotation.x = Math.PI/2; root.add(pin);
+        }
       }
-      root.add(R(T, 0.44, 0.12, 0.22, mEnd, 0, 0.98, 0, 0.02));
-      const headR = R(T, 0.2, 0.16, 0.34, mMain, 0, 1.08, 0.04, 0.02); root.add(headR);
-      root.add(C(T, 0.04, 0.04, 0.1, emitMat(T, PAL.led, 1.0), 0, 1.08, 0.22, 10));
-      root.add(hose(T, [[0.22, 0.5, 0.3], [0.42, 0.3, 0.48], [0.3, 0.12, 0.66]], rawMat(T, PAL.green, .7, .1), 0.022));
+      const mid = C(T, 0.034, 0.034, 0.32, mHub, 0, (y0 + y1)/2, 0, 12);
+      mid.rotation.x = Math.PI/2; root.add(mid);
+      root.add(R(T, 0.6, 0.07, 0.54, mDark, 0, y1 + 0.03, 0, 0.02));
+      /* 液压缸 */
+      root.add(strut(T, [0, y0 + 0.05, 0.2], [0.02, y1 - 0.03, 0.06], 0.055, rawMat(T, PAL.red, .4, .3)));
+      /* 维修作业头：夹具盒 + 摄像头 + 天线 */
+      root.add(R(T, 0.26, 0.18, 0.4, mMain, 0, y1 + 0.16, 0.02, 0.02));
+      root.add(C(T, 0.045, 0.045, 0.1, emitMat(T, PAL.led, 1.0), 0, y1 + 0.16, 0.22, 10));
+      root.add(C(T, 0.03, 0.03, 0.2, matChrome(T), 0.15, y1 + 0.22, 0.02, 10));
+      root.add(hose(T, [[0.26, y1 - 0.02, -0.14], [0.38, 0.86, -0.28], [0.26, 0.62, -0.3]], rawMat(T, PAL.green, .7, .1), 0.02));
       break;
     }
     case 'facade': {
