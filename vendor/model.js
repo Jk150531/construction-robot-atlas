@@ -265,7 +265,7 @@ document.addEventListener("pointerup",e=>{
 },true);
 /* 触摸设备把提示语换成手势版，避免手机上写“右键拖动” */
 const hintEl=document.querySelector(".model-hint");
-const coarse=matchMedia&&matchMedia("(pointer:coarse)").matches;
+const coarse=(navigator.maxTouchPoints||0)>0||(window.matchMedia&&matchMedia("(pointer:coarse)").matches);
 if(hintEl&&coarse) hintEl.textContent="单指旋转 · 双指缩放/平移";
 closeBtn.addEventListener("click",closeModel);
 autoBtn.addEventListener("click",()=>{
