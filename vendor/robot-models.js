@@ -433,10 +433,10 @@ function buildModel(T, id){
       }
       hazardStrip(root, 0.8, 0, 0.27, 0.365);
       hazardStrip(root, 0.8, 0, 0.27, -0.365);
-      /* 万向轮 */
+      /* 万向轮：轮心 y=轮半径 0.115，轮底正好落在作业面上 */
       for(const sx of [-1, 1]) for(const zz of [-0.26, 0.26]){
-        const w = C(T, 0.115, 0.115, 0.075, mTire, sx*0.42, 0.13, zz, 18); w.rotation.z = Math.PI/2; root.add(w);
-        root.add(C(T, 0.05, 0.05, 0.09, mRim, sx*0.42, 0.13, zz, 12));
+        const w = C(T, 0.115, 0.115, 0.075, mTire, sx*0.42, 0.115, zz, 18); w.rotation.z = Math.PI/2; root.add(w);
+        root.add(C(T, 0.05, 0.05, 0.09, mRim, sx*0.42, 0.115, zz, 12));
       }
       /* 前部防撞杠 + 急停 */
       root.add(B(T, 0.8, 0.05, 0.05, mDark, 0, 0.3, 0.37));
@@ -491,19 +491,22 @@ function buildModel(T, id){
   /* ---------- 机型专属作业件 ---------- */
   switch(id){
     case 'level': {
-      /* 激光信号柱 */
+      /* 激光信号柱：先做机盖上的立柱座，柱身从座子里长出来（原来柱底埋在机盖里、看着像飘着两根杆） */
       for(const xx of [-0.24, 0.24]){
-        root.add(C(T, 0.028, 0.028, 1.1, matChrome(T), xx, 1.45, -0.34, 12));
-        root.add(C(T, 0.05, 0.05, 0.06, mDark, xx, 0.94, -0.34, 12));
-        const cap = R(T, 0.13, 0.22, 0.1, rawMat(T, PAL.red, .4, .2), xx, 2.03, -0.34, 0.02); root.add(cap);
-        root.add(dishLight(T, xx, 2.03, -0.285, PAL.led, 0.028));
+        root.add(B(T, 0.1, 0.06, 0.1, mDark, xx, 1.0, -0.34));
+        const sock = Tor(T, 0.052, 0.01, mAccent, xx, 1.03, -0.34); sock.rotation.x = Math.PI/2; root.add(sock);
+        root.add(C(T, 0.028, 0.028, 1.0, matChrome(T), xx, 1.52, -0.34, 12));
+        root.add(C(T, 0.05, 0.05, 0.06, mDark, xx, 1.08, -0.34, 12));
+        const cap = R(T, 0.13, 0.22, 0.1, rawMat(T, PAL.red, .4, .2), xx, 2.06, -0.34, 0.02); root.add(cap);
+        root.add(dishLight(T, xx, 2.06, -0.285, PAL.led, 0.028));
       }
-      /* 伸臂 + 刮板 */
-      const arm = R(T, 0.1, 0.1, 0.66, mDark, 0, 0.5, -0.8, 0.02);
-      arm.rotation.x = -0.16; root.add(arm);
-      root.add(R(T, 1.4, 0.14, 0.26, rawMat(T, PAL.blade, .45, .62), 0, 0.24, -1.16, 0.03));
-      root.add(B(T, 1.42, 0.05, 0.05, mDark, 0, 0.17, -1.28));
-      root.add(B(T, 0.9, 0.02, 0.02, mHazard, 0, 0.32, -1.03));
+      /* 伸臂 + 刮板：刮板贴着作业面，伸臂从车体前缘下探到刮板中部铰座 */
+      root.add(strut(T, [0, 0.56, -0.5], [0, 0.3, -1.06], 0.12, mDark));
+      root.add(B(T, 0.32, 0.18, 0.14, mDark, 0, 0.22, -1.1));
+      root.add(R(T, 1.4, 0.14, 0.26, rawMat(T, PAL.blade, .45, .62), 0, 0.08, -1.16, 0.03));
+      root.add(B(T, 1.42, 0.04, 0.04, mDark, 0, 0.03, -1.28));
+      root.add(B(T, 0.94, 0.02, 0.02, mHazard, 0, 0.14, -1.05));
+      for(const sx of [-0.52, 0.52]) root.add(B(T, 0.06, 0.22, 0.18, mDark, sx, 0.26, -1.12));
       /* 振捣软管：从柱基侧向绕到刮板，不再从车顶斜穿过去 */
       for(const xx of [-0.2, 0.2]){
         const sd = xx < 0 ? -1 : 1;
