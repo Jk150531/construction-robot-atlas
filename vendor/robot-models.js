@@ -380,19 +380,19 @@ function buildModel(T, id){
     case 'rideon': {
       root.add(R(T, 0.86, 0.34, 0.68, mMain, 0, 0.48, -0.04, 0.06));
       root.add(R(T, 0.8, 0.1, 0.62, mDark, 0, 0.68, -0.04, 0.04));
-      /* 双抹光盘：前后各一，盘心都在车身投影之外，3/4 视角两块盘都不被车体挡 */
-      for(const pz of [-0.72, 0.62]){
-        root.add(C(T, 0.32, 0.32, 0.06, rawMat(T, 0x7d868d, .4, .55), 0, 0.1, pz, 32));
-        root.add(C(T, 0.085, 0.085, 0.17, mHub, 0, 0.2, pz, 16));
-        const ring = Tor(T, 0.32, 0.02, mMain, 0, 0.145, pz); ring.rotation.x = Math.PI/2; root.add(ring);
+      /* 双抹光盘：左右并列（真机就是两盘并排），盘心推到车身两侧之外，3/4 视角两盘都完整露出 */
+      for(const sx of [-1, 1]){
+        const px = sx*0.52, pz = -0.3;
+        root.add(C(T, 0.32, 0.32, 0.06, rawMat(T, 0x7d868d, .4, .55), px, 0.1, pz, 32));
+        root.add(C(T, 0.11, 0.11, 0.22, mHub, px, 0.24, pz, 16));      /* 盘心驱动马达（原来只有一根细轴，看着盘是飘的） */
+        const ring = Tor(T, 0.32, 0.02, mMain, px, 0.145, pz); ring.rotation.x = Math.PI/2; root.add(ring);
         for(let i=0;i<4;i++){
-          const bl = B(T, 0.58, 0.016, 0.08, mDark, 0, 0.115, pz);
+          const bl = B(T, 0.58, 0.016, 0.08, mDark, px, 0.115, pz);
           bl.rotation.y = i/4*Math.PI; root.add(bl);
         }
-        /* 支臂：车身端面铰座 → 盘心 */
-        const hz = pz > 0 ? 0.32 : -0.34;
-        root.add(joint(T, mDark, 0, 0.5, hz, 0.075));
-        root.add(strut(T, [0, 0.5, hz], [0, 0.28, pz - (pz > 0 ? 0.1 : -0.1)], 0.06, mDark));
+        /* 支臂：车身侧壁铰座 → 盘心马达，整条连通 */
+        root.add(joint(T, mDark, sx*0.4, 0.44, -0.18, 0.075));
+        root.add(strut(T, [sx*0.4, 0.44, -0.18], [px, 0.3, pz], 0.06, mDark));
       }
       /* 座椅：坐垫 + 靠背 + 头枕 + 扶手 */
       root.add(R(T, 0.4, 0.08, 0.36, mDark, 0, 0.74, 0.02, 0.04));
@@ -413,9 +413,10 @@ function buildModel(T, id){
         stick.rotation.z = 0.16; root.add(stick);
         root.add(S(T, 0.05, mDark, xx + 0.04, 0.9, 0.16));
       }
-      /* 小轮 */
-      for(const sx of [-1, 1]) for(const zz of [-0.3, 0.3]){
-        const w = C(T, 0.1, 0.1, 0.07, mTire, sx*0.55, 0.1, zz, 16); w.rotation.z = Math.PI/2; root.add(w);
+      /* 支腿小轮：四只塞在车体底下四角（真机就是藏在机罩下的小脚轮），只露一小截轮缘接地 */
+      for(const sx of [-1, 1]) for(const zz of [-0.26, 0.26]){
+        const w = C(T, 0.1, 0.1, 0.07, mTire, sx*0.34, 0.1, zz, 16); w.rotation.z = Math.PI/2; root.add(w);
+        root.add(strut(T, [sx*0.34, 0.28, zz], [sx*0.34, 0.14, zz], 0.04, mDark));
       }
       hazardStrip(root, 0.78, 0, 0.32, 0.295);
       cornerLights(root, 0.86, 0.34, 0.68, 0.62);
@@ -735,11 +736,13 @@ function buildModel(T, id){
       /* 吸附式机身 + 四角吸盘转轮 */
       root.add(R(T, 0.76, 0.2, 0.96, mMain, 0, 0.32, 0, 0.04));
       root.add(R(T, 0.6, 0.06, 0.8, mAccent, 0, 0.44, 0, 0.03));
-      /* 吸盘：一排四只挂在前缘下方，碗口朝下、亮色压圈，正面就能认出吸盘 */
-      for(const sx of [-0.34, -0.12, 0.12, 0.34]){
-        root.add(C(T, 0.028, 0.028, 0.1, mHub, sx, 0.21, -0.56, 10));
-        root.add(C(T, 0.07, 0.095, 0.07, rawMat(T, 0x3d444a, .8, .06), sx, 0.12, -0.56, 18));
-        const rim = Tor(T, 0.088, 0.011, mAccent, sx, 0.09, -0.56); rim.rotation.x = Math.PI/2; root.add(rim);
+      /* 吸盘：四只直接吸在前脸中部、盘面朝外（避开前缘滚刷，正面一眼能认出是吸盘组） */
+      for(const sx of [-0.32, -0.11, 0.11, 0.32]){
+        const cup = C(T, 0.085, 0.085, 0.05, rawMat(T, 0x3d444a, .8, .06), sx, 0.33, -0.5, 18);
+        cup.rotation.x = Math.PI/2; root.add(cup);
+        const rim = Tor(T, 0.095, 0.012, mAccent, sx, 0.33, -0.523); root.add(rim);
+        const hub = C(T, 0.032, 0.032, 0.05, mHub, sx, 0.33, -0.53, 10);
+        hub.rotation.x = Math.PI/2; root.add(hub);
       }
       /* 主清洗滚刷（前缘，完全露出） */
       {
