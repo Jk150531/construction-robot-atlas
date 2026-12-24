@@ -141,25 +141,27 @@ const IMG_CDN="https://cdn.jsdelivr.net/gh/Jk150531/construction-robot-atlas@mai
 function wireShot(im, path){
   const sm=/\.jpg$/.test(path) ? path.replace(/^(.*)assets\/img\//,"$1assets/img/sm/").replace(/\.jpg$/,".webp") : null;
   const tries=[];
-  if(sm) tries.push(IMG_CDN+sm);
-  if(sm) tries.push(sm);
-  tries.push(IMG_CDN+path); tries.push(path);
-  let k=0;
-  im.dataset.src=tries[0];
-  im.addEventListener("error",()=>{
-    k++;
-    if(k<tries.length){ im.src=tries[k]; }
-    else {
-      im.style.display="none";
-      const box=im.parentElement;
-      if(box && !box.querySelector(".imgph")){
-        const ph=document.createElement("span");
-        ph.className="imgph"; ph.textContent="实拍图暂时加载失败";
-        ph.setAttribute("style","position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;letter-spacing:.06em;color:rgba(242,245,249,.45);background:linear-gradient(135deg,#12161c,#0b0e13)");
-        box.appendChild(ph);
-      }
+  if(sm){ tries.push(sm); tries.push(IMG_CDN+sm); }
+  tries.push(path); tries.push(IMG_CDN+path);
+  let k=0, timer=null;
+  const arm=()=>{
+    clearTimeout(timer);
+    timer=setTimeout(()=>{ if(im.naturalWidth===0 && k<tries.length-1){ k++; im.src=tries[k]; arm(); } }, 6000);
+  };
+  const fail=()=>{
+    clearTimeout(timer);
+    im.style.display="none";
+    const box=im.parentElement;
+    if(box && !box.querySelector(".imgph")){
+      const ph=document.createElement("span");
+      ph.className="imgph"; ph.textContent="实拍图暂时加载失败";
+      ph.setAttribute("style","position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;letter-spacing:.06em;color:rgba(242,245,249,.45);background:linear-gradient(135deg,#12161c,#0b0e13)");
+      box.appendChild(ph);
     }
-  });
+  };
+  im.addEventListener("error",()=>{ k++; if(k<tries.length){ im.src=tries[k]; arm(); } else fail(); });
+  im.addEventListener("load",()=>clearTimeout(timer));
+  im.dataset.src=tries[0];
   return im;
 }
 const picIO=("IntersectionObserver" in window) ? new IntersectionObserver((es)=>{
