@@ -518,21 +518,23 @@ function buildModel(T, id){
     case 'screed': {
       /* 刮尺总成：两根摆臂从车体前下沿压到贴地刮尺两端，刮尺直接压在作业面上，
          振捣辊架在刮尺后上方、两端支耳落到刮尺上，整组从车身到地面连成一条 */
-      const bladeY = 0.1, bladeZ = -0.78;
+      const bladeY = 0.075, bladeZ = -0.78;   /* 原来 y=0.1，板底离地 3cm，贴地刮尺其实没贴地 */
       /* 贴地刮尺本体 + 上沿压条 + 前缘刀口 */
       root.add(R(T, 1.32, 0.14, 0.26, rawMat(T, 0x7d868d, .5, .6), 0, bladeY, bladeZ, 0.02));
       root.add(B(T, 1.28, 0.02, 0.2, rawMat(T, 0x9aa4ac, .45, .5), 0, bladeY + 0.075, bladeZ));
       root.add(B(T, 1.34, 0.03, 0.28, mDark, 0, bladeY + 0.085, bladeZ));
       root.add(B(T, 0.94, 0.02, 0.02, mHazard, 0, bladeY + 0.108, bladeZ - 0.13));
-      root.add(B(T, 1.3, 0.05, 0.03, mDark, 0, bladeY - 0.07, bladeZ - 0.14));
-      /* 摆臂：车体前下沿铰座 -> 刮尺两端（左右各一，粗摆臂） */
+      root.add(B(T, 1.3, 0.05, 0.03, mDark, 0, bladeY - 0.048, bladeZ - 0.14));   /* 刀口压在板前下缘，底 0.002，别探到地面以下 */
+      /* 摆臂：车体前脸铰座块（跨进壳体）-> 横向铰销 -> 斜摆臂 -> 刮尺端部夹座，整条压到刮尺上 */
       for(const sx of [-1, 1]){
-        root.add(B(T, 0.1, 0.12, 0.18, mDark, sx*0.28, 0.44, -0.4));
-        root.add(joint(T, mDark, sx*0.28, 0.44, -0.4, 0.05));
-        root.add(strut(T, [sx*0.28, 0.44, -0.44], [sx*0.56, bladeY + 0.1, bladeZ + 0.06], 0.058, mDark));
+        root.add(B(T, 0.15, 0.17, 0.14, mDark, sx*0.28, 0.46, -0.36));
+        const pin = C(T, 0.05, 0.05, 0.075, mHub, sx*0.28, 0.46, -0.44, 14);
+        pin.rotation.z = Math.PI/2; root.add(pin);
+        root.add(strut(T, [sx*0.28, 0.46, -0.44], [sx*0.56, bladeY + 0.1, bladeZ + 0.05], 0.06, mDark));
+        root.add(B(T, 0.11, 0.1, 0.15, mDark, sx*0.56, bladeY + 0.075, bladeZ + 0.05));  /* 端部夹座：骑在刮尺上沿 */
       }
       /* 振捣辊：水平轴，架在刮尺后上方，两端支耳落到刮尺上 */
-      const rollY = 0.27, rollZ = bladeZ + 0.24;
+      const rollY = bladeY + 0.17, rollZ = bladeZ + 0.24;
       const roller = C(T, 0.07, 0.07, 0.62, rawMat(T, PAL.blade, .42, .68), 0, rollY, rollZ, 22);
       roller.rotation.z = Math.PI/2; root.add(roller);
       const axle = C(T, 0.028, 0.028, 0.68, mHub, 0, rollY, rollZ, 12);
@@ -573,26 +575,30 @@ function buildModel(T, id){
       break;
     }
     case 'grind': {
-      /* 前置双研磨盘：支臂 + 独立盘体 + 护圈 + 吸尘罩 */
+      /* 前置双研磨盘：斜臂 -> 臂端法兰 -> 单根电机柱 -> 盘体；盘缘贴四段吸尘罩壁 */
       for(const xx of [-0.32, 0.32]){
-        root.add(strut(T, [xx, 0.34, -0.26], [xx, 0.3, -0.6], 0.07, mDark));
-        root.add(C(T, 0.05, 0.05, 0.14, mHub, xx, 0.26, -0.64, 14));
-      }
-      for(const xx of [-0.32, 0.32]){
+        root.add(strut(T, [xx, 0.36, -0.28], [xx, 0.33, -0.62], 0.08, mDark));
+        root.add(B(T, 0.13, 0.1, 0.13, mDark, xx, 0.32, -0.66));                     /* 臂端法兰，原来这里只有一个 0.05 的圆钉 */
+        root.add(C(T, 0.075, 0.075, 0.22, mHub, xx, 0.21, -0.7, 16));                /* 单根电机柱（原来两根错位的短柱，看着像盘上插了两颗钉子） */
         root.add(C(T, 0.24, 0.24, 0.07, rawMat(T, 0x7d868d, .4, .55), xx, 0.095, -0.7, 28));
-        root.add(C(T, 0.07, 0.07, 0.12, mHub, xx, 0.17, -0.7, 14));
         const ring = Tor(T, 0.235, 0.013, mMain, xx, 0.14, -0.7); ring.rotation.x = Math.PI/2; root.add(ring);
         for(let i=0;i<3;i++){
           const a = i/3*Math.PI*2;
           root.add(B(T, 0.11, 0.02, 0.06, mDark, xx + Math.cos(a)*0.15, 0.06, -0.7 + Math.sin(a)*0.15));
         }
       }
-      /* 每个盘一个环形吸尘罩：只留一圈罩沿 + 三根斜撑，盘面和抹刀完全露出来 */
+      /* 每个盘一圈吸尘罩：四段罩壁贴着盘缘（有开口，盘面看得见）+ 顶部罩沿环 + 三根吊杆吊到电机柱上，
+         原来是一整只悬在盘上方的黑圈，既没接到盘、也没接到臂，看着像飘着的铁环 */
       for(const xx of [-0.32, 0.32]){
-        const skirt = Tor(T, 0.29, 0.026, mDark, xx, 0.235, -0.7); skirt.rotation.x = Math.PI/2; root.add(skirt);
+        for(let i=0;i<4;i++){
+          const a = i/4*Math.PI*2;
+          const w = B(T, 0.17, 0.09, 0.02, mDark, xx + Math.cos(a)*0.255, 0.12, -0.7 + Math.sin(a)*0.255);
+          w.rotation.y = -a; root.add(w);
+        }
+        const lip = Tor(T, 0.255, 0.018, mDark, xx, 0.165, -0.7); lip.rotation.x = Math.PI/2; root.add(lip);
         for(let i=0;i<3;i++){
-          const a = i/3*Math.PI*2 + 0.5;
-          root.add(strut(T, [xx + Math.cos(a)*0.27, 0.235, -0.7 + Math.sin(a)*0.27], [xx + Math.cos(a)*0.19, 0.13, -0.7 + Math.sin(a)*0.19], 0.03, mDark));
+          const a = i/3*Math.PI*2 + 0.6;
+          root.add(strut(T, [xx + Math.cos(a)*0.255, 0.17, -0.7 + Math.sin(a)*0.255], [xx + Math.cos(a)*0.075, 0.3, -0.7 + Math.sin(a)*0.075], 0.025, mDark));
         }
       }
       root.add(C(T, 0.24, 0.24, 0.42, mAccent, 0, 1.16, 0.05, 24));
