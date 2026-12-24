@@ -674,10 +674,11 @@ function buildModel(T, id){
       root.add(B(T, 0.52, 0.06, 0.08, mDark, 0, 0.16, -0.72));
       for(const sx of [-0.2, 0.2]){
         root.add(S(T, 0.04, mDark, sx, 0.42, -0.6, 12));
-        root.add(strut(T, [sx, 0.4, -0.6], [sx, 0.17, -0.71], 0.055, mDark));
+        root.add(strut(T, [sx, 0.4, -0.6], [sx, 0.1, -0.7], 0.055, mDark));   /* 原来只压到 y=0.17，离板面还差 8cm，刮板像悬在半空 */
         root.add(B(T, 0.07, 0.07, 0.1, mDark, sx, 0.4, -0.6));
       }
-      root.add(R(T, 0.62, 0.06, 0.24, rawMat(T, 0x7d868d, .5, .55), 0, 0.06, -0.76, 0.02));
+      root.add(B(T, 0.46, 0.05, 0.07, mDark, 0, 0.115, -0.7));               /* 两根立柱底部的横梁，明确压在刮板上 */
+      root.add(R(T, 0.62, 0.06, 0.24, rawMat(T, 0x7d868d, .5, .55), 0, 0.035, -0.7, 0.02));
       root.add(B(T, 0.5, 0.02, 0.02, mHazard, 0, 0.7, -0.33));
       const armT = arm6Axis(T, PAL.dark, 'tilehead', rawMat(T, PAL.cyan, .45, .25), mDark);
       armT.position.set(0.02, 0.8, 0.1);
