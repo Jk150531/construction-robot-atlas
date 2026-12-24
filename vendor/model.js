@@ -1,4 +1,4 @@
-/* 3D 弹窗：three 与模型工厂本地加载，触屏可旋转缩放 */
+/* 3D 弹窗：three 与模型工厂全部本地加载；环境反射 + 软阴影 + 触屏旋转缩放 */
 import * as THREE from "./three/three.module.js";
 import { OrbitControls } from "./controls/OrbitControls.js";
 import { buildModel, PAL } from "./robot-models.js";
@@ -15,35 +15,124 @@ const autoBtn=document.getElementById("mAuto");
 const resetBtn=document.getElementById("mReset");
 const closeBtn=document.getElementById("mClose");
 
-let renderer=null, scene=null, camera=null, controls=null, modelRoot=null, loopTimer=0;
-let ready=false, currentId=null;
+let renderer=null, scene=null, camera=null, controls=null, modelRoot=null;
+let keyLight=null, floor=null, shadowBlob=null, pmrem=null;
+let loopTimer=0, ready=false, currentId=null;
 
-async function ensureEngine(){
+/* ---------- 程序化棚拍环境（给金属/清漆材质提供反射，不依赖外网 HDRI） ---------- */
+function studioEnv(){
+  const s=new THREE.Scene();
+  s.add(new THREE.Mesh(
+    new THREE.SphereGeometry(14,32,20),
+    new THREE.MeshBasicMaterial({color:0x1a222c,side:THREE.BackSide})
+  ));
+  const softbox=(w,h,color,pos,rotX,rotY)=>{
+    const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({color}));
+    m.position.set(pos[0],pos[1],pos[2]);
+    if(rotX) m.rotation.x=rotX;
+    if(rotY) m.rotation.y=rotY;
+    s.add(m);
+  };
+  softbox(9,9,0xffffff,[0,7.5,0],Math.PI/2,0);          /* 顶部主光 */
+  softbox(6,7,0xbcd6ff,[-6,2.5,3],0,Math.PI/2);         /* 左侧冷光 */
+  softbox(6,7,0xffd9b0,[6,2.2,-2],0,-Math.PI/2);        /* 右侧暖光 */
+  softbox(8,4,0x8fb6d8,[0,1.6,-7],0,0);                 /* 背景补光 */
+  const tex=pmrem.fromScene(s,0.05).texture;
+  s.traverse(o=>{ if(o.isMesh){ o.geometry.dispose(); o.material.dispose(); } });
+  return tex;
+}
+
+/* ---------- 地面与接触阴影贴图 ---------- */
+function floorTex(){
+  const c=document.createElement("canvas"); c.width=c.height=512;
+  const ctx=c.getContext("2d");
+  const g=ctx.createRadialGradient(256,256,20,256,256,256);
+  g.addColorStop(0,"#333d48");
+  g.addColorStop(0.55,"#1b232c");
+  g.addColorStop(1,"#0a0c10");
+  ctx.fillStyle=g; ctx.fillRect(0,0,512,512);
+  const t=new THREE.CanvasTexture(c);
+  if(THREE.SRGBColorSpace) t.colorSpace=THREE.SRGBColorSpace;
+  t.anisotropy=4;
+  return t;
+}
+function blobTex(){
+  const c=document.createElement("canvas"); c.width=c.height=256;
+  const ctx=c.getContext("2d");
+  const g=ctx.createRadialGradient(128,128,4,128,128,126);
+  g.addColorStop(0,"rgba(0,0,0,0.72)");
+  g.addColorStop(0.45,"rgba(0,0,0,0.34)");
+  g.addColorStop(1,"rgba(0,0,0,0)");
+  ctx.fillStyle=g; ctx.fillRect(0,0,256,256);
+  return new THREE.CanvasTexture(c);
+}
+
+function ensureEngine(){
   if(ready) return;
   statusEl.textContent="3D 引擎加载中…";
   try{
-  renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
-  renderer.setPixelRatio(Math.min(devicePixelRatio,2));
-  scene=new THREE.Scene();
-  scene.background=new THREE.Color(0x0a0c10);
-  camera=new THREE.PerspectiveCamera(45,1,0.01,100);
-  camera.position.set(2.6,1.8,3.2);
+    renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:"high-performance"});
+    renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+    renderer.shadowMap.enabled=true;
+    renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+    renderer.toneMapping=THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure=1.08;
+    if("outputColorSpace" in renderer) renderer.outputColorSpace=THREE.SRGBColorSpace;
 
-  const hemi=new THREE.HemisphereLight(0xdfeaf5,0x2a3038,1.1);
-  scene.add(hemi);
-  const key=new THREE.DirectionalLight(0xffffff,1.6); key.position.set(3,5,4); scene.add(key);
-  const fill=new THREE.DirectionalLight(0x9fc4e8,0.5); fill.position.set(-4,2,-3); scene.add(fill);
+    pmrem=new THREE.PMREMGenerator(renderer);
 
-  controls=new OrbitControls(camera,canvas);
-  controls.enableDamping=true; controls.dampingFactor=0.08;
-  controls.minDistance=1; controls.maxDistance=10;
-  controls.target.set(0,0.5,0);
+    scene=new THREE.Scene();
+    scene.background=new THREE.Color(0x080a0d);
+    scene.environment=studioEnv();
+    scene.fog=new THREE.Fog(0x080a0d,14,30);
 
-  resize();
-  new ResizeObserver(resize).observe(stage);
-  loopTimer=setInterval(loop,16);
-  ready=true;
-  }catch(e){ statusEl.textContent="模型加载失败："+(e&&e.message||e); throw e; }
+    camera=new THREE.PerspectiveCamera(42,1,0.01,60);
+    camera.position.set(2.6,1.8,3.2);
+
+    scene.add(new THREE.HemisphereLight(0xdfeaf5,0x2b333c,0.85));
+
+    keyLight=new THREE.DirectionalLight(0xfff6ea,2.4);
+    keyLight.castShadow=true;
+    keyLight.shadow.mapSize.set(2048,2048);
+    keyLight.shadow.camera.near=0.1;
+    keyLight.shadow.camera.far=30;
+    keyLight.shadow.bias=-0.0006;
+    keyLight.shadow.normalBias=0.02;
+    scene.add(keyLight); scene.add(keyLight.target);
+
+    const fill=new THREE.DirectionalLight(0x9fc4e8,0.7); fill.position.set(-4,2.6,-3); scene.add(fill);
+    const rim=new THREE.DirectionalLight(0x7fc8ff,1.0); rim.position.set(-2.4,3.2,-4.5); scene.add(rim);
+
+    floor=new THREE.Mesh(
+      new THREE.CircleGeometry(6,64),
+      new THREE.MeshStandardMaterial({map:floorTex(),roughness:0.92,metalness:0.06,envMapIntensity:0.4})
+    );
+    floor.rotation.x=-Math.PI/2;
+    floor.receiveShadow=true;
+    scene.add(floor);
+
+    shadowBlob=new THREE.Mesh(
+      new THREE.PlaneGeometry(1,1),
+      new THREE.MeshBasicMaterial({map:blobTex(),transparent:true,depthWrite:false,opacity:0.85})
+    );
+    shadowBlob.rotation.x=-Math.PI/2;
+    scene.add(shadowBlob);
+
+    controls=new OrbitControls(camera,canvas);
+    controls.enableDamping=true; controls.dampingFactor=0.075;
+    controls.rotateSpeed=0.85; controls.zoomSpeed=0.9; controls.panSpeed=0.6;
+    controls.minDistance=1; controls.maxDistance=10;
+    controls.maxPolarAngle=Math.PI*0.52;
+    controls.target.set(0,0.5,0);
+
+    resize();
+    new ResizeObserver(resize).observe(stage);
+    loopTimer=setInterval(loop,16);
+    ready=true;
+  }catch(e){
+    statusEl.textContent="模型加载失败："+(e&&e.message||e);
+    throw e;
+  }
 }
 
 function resize(){
@@ -54,15 +143,19 @@ function resize(){
 }
 
 function loop(){
-  controls && controls.update();
-  renderer && renderer.render(scene,camera);
+  if(controls) controls.update();
+  if(renderer) renderer.render(scene,camera);
 }
 
 function disposeModel(){
   if(!modelRoot) return;
   scene.remove(modelRoot);
   modelRoot.traverse(o=>{
-    if(o.isMesh){ o.geometry.dispose(); const m=o.material; Array.isArray(m)?m.forEach(x=>x.dispose()):(m&&m.dispose()); }
+    if(o.isMesh){
+      o.geometry.dispose();
+      const m=o.material;
+      Array.isArray(m)?m.forEach(x=>x&&x.dispose()):(m&&m.dispose());
+    }
   });
   modelRoot=null;
 }
@@ -71,13 +164,31 @@ function fitCamera(root){
   const box=new THREE.Box3().setFromObject(root);
   const sphere=box.getBoundingSphere(new THREE.Sphere());
   const radius=Math.max(sphere.radius,0.01);
-  const dist=radius/Math.sin(THREE.MathUtils.degToRad(camera.fov)*0.5);
-  controls.minDistance=radius*1.1; controls.maxDistance=radius*8;
+  const vFov=THREE.MathUtils.degToRad(camera.fov);
+  const hFov=2*Math.atan(Math.tan(vFov/2)*Math.max(camera.aspect,0.2));
+  const dist=radius/Math.sin(Math.min(vFov,hFov)/2)*1.12;
+  controls.minDistance=radius*1.15; controls.maxDistance=radius*9;
   controls.target.copy(sphere.center);
-  camera.position.set(sphere.center.x+dist*1.15,sphere.center.y+dist*0.6,sphere.center.z+dist*1.15);
-  camera.near=Math.max(dist/1000,0.001); camera.far=Math.max(dist*10,10);
+  /* 前右 3/4 视角：方向向量归一化，保证相机到模型中心的距离等于 dist */
+  const dir=new THREE.Vector3(0.62,0.34,-0.70).normalize();
+  camera.position.copy(sphere.center).addScaledVector(dir,dist);
+  camera.near=Math.max(dist/500,0.001); camera.far=Math.max(dist*20,20);
   camera.updateProjectionMatrix();
   controls.update();
+
+  /* 地面与阴影跟随模型尺寸 */
+  floor.position.y=box.min.y-0.004;
+  floor.scale.setScalar(Math.max(radius*2.6,1.2));
+  shadowBlob.position.set(sphere.center.x,box.min.y+0.001,sphere.center.z);
+  shadowBlob.scale.setScalar(Math.max(radius*2.4,0.9));
+  shadowBlob.material.opacity=0.95;
+
+  const sc=keyLight.shadow.camera;
+  sc.left=-radius*1.9; sc.right=radius*1.9; sc.top=radius*1.9; sc.bottom=-radius*1.9;
+  sc.updateProjectionMatrix();
+  keyLight.position.set(sphere.center.x+radius*2.2,sphere.center.y+radius*3.4,sphere.center.z+radius*2.6);
+  keyLight.target.position.copy(sphere.center);
+  keyLight.target.updateMatrixWorld();
 }
 
 function loadModel(id){
@@ -93,8 +204,12 @@ function loadModel(id){
   const size=box.getSize(new THREE.Vector3());
   const center=box.getCenter(new THREE.Vector3());
   const maxDim=Math.max(size.x,size.y,size.z)||1;
-  root.position.sub(center); root.scale.setScalar(1.6/maxDim);
-  modelRoot=root; scene.add(modelRoot); fitCamera(root);
+  root.position.sub(center);
+  root.scale.setScalar(1.7/maxDim);
+  root.updateMatrixWorld(true);
+  modelRoot=root;
+  scene.add(modelRoot);
+  fitCamera(modelRoot);
 }
 
 function openModel(id){
@@ -115,8 +230,12 @@ function openModel(id){
   }
   overlay.classList.add("open");
   document.body.style.overflow="hidden";
-  ensureEngine().then(async()=>{
-    await new Promise(r=>setTimeout(r,120));
+  Promise.resolve().then(()=>{
+    ensureEngine();
+    /* 关闭弹窗时会清掉渲染定时器，再次打开要重启，否则画布一直停在最后一帧 */
+    if(ready && !loopTimer) loopTimer=setInterval(loop,16);
+    return new Promise(res=>setTimeout(res,120));
+  }).then(()=>{
     resize();
     loadModel(id);
     statusEl.textContent="就绪 · 程序化结构模型，部件与配色对照真机实拍图";
@@ -138,11 +257,21 @@ closeBtn.addEventListener("click",closeModel);
 autoBtn.addEventListener("click",()=>{
   if(!controls) return;
   controls.autoRotate=!controls.autoRotate;
-  controls.autoRotateSpeed=1.4;
+  controls.autoRotateSpeed=1.3;
   autoBtn.textContent=controls.autoRotate?"⏸ 停止环绕":"🔄 自动环绕";
 });
 resetBtn.addEventListener("click",()=>{ if(modelRoot) fitCamera(modelRoot); });
 overlay.addEventListener("click",e=>{ if(e.target===overlay) closeModel(); });
 addEventListener("keydown",e=>{ if(e.key==="Escape" && overlay.classList.contains("open")) closeModel(); });
+
+/* 深链：?model=grind 或 #model=grind 直接打开对应机型（便于分享单个模型） */
+function autoOpenFromUrl(){
+  const q=new URLSearchParams(location.search).get("model");
+  const h=(location.hash||"").replace(/^#/,"");
+  const id=q||(h.indexOf("model=")===0?h.slice(6):"");
+  if(id && ROBOTS.some(x=>x.id===id)) openModel(id);
+}
+if(document.readyState==="complete") setTimeout(autoOpenFromUrl,60);
+else addEventListener("load",()=>setTimeout(autoOpenFromUrl,60));
 
 

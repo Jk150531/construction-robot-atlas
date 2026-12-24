@@ -1,238 +1,656 @@
 /* ============================================================
- * 建筑机器人程序化模型工厂（ES module，显式导出 buildModel/PAL）
- * 依据 15 类真机实拍参考图，按零件拆分用 Three.js 基础几何体搭建。
- * 底盘五型：offroad 四轮越野 / rideon 座驾双盘 / cart 小型轮式 /
- *          track 双履带 / station 全站仪三脚架
- * 作业件：机械臂、门架立柱、刮板横梁、抹光盘、研磨盘、集尘桶、
- *         摄像云台、剪式臂、吸附吸盘、清洗滚刷、取砖斜面仓
+ * 建筑机器人程序化模型工厂 v2（ES module，导出 buildModel/PAL）
+ * 依据 15 类真机实拍参考图用基础几何体＋圆角钣金搭建：
+ *  - 圆角箱体（ExtrudeGeometry 倒角）代替硬边 Box
+ *  - 面板分缝、铆钉、警示条纹贴图、发光传感器/灯组
+ *  - 底盘五型：offroad 四轮越野 / rideon 座驾双盘 / cart 小型轮式 /
+ *              track 双履带 / station 全站仪三脚架
  * ============================================================
  */
 const PAL = {
   orange:0xe8622b, pink:0xd82b7a, blue:0x2a9bd6, cyan:0x46c2c9,
-  yellow:0xf2b626, silver:0xc7ccd1, body:0x3a4248, dark:0x1c2126,
-  tire:0x22262a, rim:0x8a9299, red:0xc21f2e, white:0xeef1f3, hose:0x14171a,
-  blade:0x5a6268, chrome:0xc7ccd1, green:0x6aa84f
+  yellow:0xf2b626, silver:0xc7ccd1, body:0x4d5862, dark:0x232a31,
+  tire:0x1e2226, rim:0x8a9299, red:0xc21f2e, white:0xeef1f3, hose:0x14171a,
+  blade:0x5a6268, chrome:0xc7ccd1, green:0x6aa84f, glass:0x25323b,
+  amber:0xffb020, led:0x7fe3ff
 };
 
-function mat(T, color, rough=.6, metal=.2){
-  return new T.MeshStandardMaterial({color, roughness:rough, metalness:metal});
+/* ---------- 材质 ---------- */
+function panelMat(T, color, rough=.42, metal=.18){
+  return new T.MeshPhysicalMaterial({
+    color, roughness:rough, metalness:metal,
+    clearcoat:0.34, clearcoatRoughness:0.42, envMapIntensity:1.0
+  });
 }
-function B(T, w,h,d, material, x=0,y=0,z=0){
-  const m=new T.Mesh(new T.BoxGeometry(w,h,d), material);
-  m.position.set(x,y,z); return m;
+function rawMat(T, color, rough=.6, metal=.25){
+  return new T.MeshStandardMaterial({color, roughness:rough, metalness:metal, envMapIntensity:1.0});
 }
-function C(T, rt,rb,h, material, x=0,y=0,z=0, seg=16){
-  const m=new T.Mesh(new T.CylinderGeometry(rt,rb,h,seg), material);
-  m.position.set(x,y,z); return m;
-}
-function S(T, r, material, x=0,y=0,z=0){
-  const m=new T.Mesh(new T.SphereGeometry(r,16,12), material);
-  m.position.set(x,y,z); return m;
+function emitMat(T, color, intensity=1.2){
+  return new T.MeshStandardMaterial({color, emissive:color, emissiveIntensity:intensity, roughness:.4, metalness:0});
 }
 
-function offroadWheel(T, side, z, mTire, mRim){
-  const g=new T.Group();
-  const R=0.32, W=0.2;
-  const cyl=C(T,R,R,W,mTire,0,0,0,24); cyl.rotation.z=Math.PI/2; g.add(cyl);
-  const rim=C(T,0.15,0.15,W+0.02,mRim,0,0,0,18); rim.rotation.z=Math.PI/2; g.add(rim);
-  for(let i=0;i<12;i++){
-    const a=i/12*Math.PI*2;
-    const lug=B(T,W+0.03,0.05,0.08,mTire,0,Math.cos(a)*R,Math.sin(a)*R);
-    lug.rotation.x=a; g.add(lug);
+/* ---------- 圆角箱体：footprint w×d，高 h，置于原点居中 ---------- */
+function rboxGeo(T, w, h, d, r=0.03){
+  r = Math.max(0.004, Math.min(r, w/2*0.85, d/2*0.85, h/2*0.85));
+  const x = w/2 - r, z = d/2 - r;
+  const s = new T.Shape();
+  s.moveTo(-x, -d/2);
+  s.lineTo(x, -d/2);
+  s.absarc(x, -z, r, -Math.PI/2, 0, false);
+  s.lineTo(w/2, z);
+  s.absarc(x, z, r, 0, Math.PI/2, false);
+  s.lineTo(-x, d/2);
+  s.absarc(-x, z, r, Math.PI/2, Math.PI, false);
+  s.lineTo(-w/2, -z);
+  s.absarc(-x, -z, r, Math.PI, Math.PI*1.5, false);
+  const geo = new T.ExtrudeGeometry(s, {
+    depth: Math.max(h - r*0.7, 0.01), bevelEnabled: true,
+    bevelSize: r*0.35, bevelThickness: r*0.35, bevelSegments: 2, curveSegments: 6
+  });
+  geo.rotateX(-Math.PI/2);
+  geo.translate(0, -h/2 + r*0.35, 0);
+  geo.computeVertexNormals();
+  return geo;
+}
+function R(T, w, h, d, material, x=0, y=0, z=0, r=0.03){
+  const m = new T.Mesh(rboxGeo(T, w, h, d, r), material);
+  m.position.set(x, y, z);
+  return m;
+}
+
+/* ---------- 基础几何 ---------- */
+function B(T, w, h, d, material, x=0, y=0, z=0){
+  const m = new T.Mesh(new T.BoxGeometry(w, h, d), material);
+  m.position.set(x, y, z); return m;
+}
+function C(T, rt, rb, h, material, x=0, y=0, z=0, seg=20){
+  const m = new T.Mesh(new T.CylinderGeometry(rt, rb, h, seg), material);
+  m.position.set(x, y, z); return m;
+}
+function S(T, r, material, x=0, y=0, z=0, seg=18){
+  const m = new T.Mesh(new T.SphereGeometry(r, seg, Math.max(8, seg-4)), material);
+  m.position.set(x, y, z); return m;
+}
+function Tor(T, r, tube, material, x=0, y=0, z=0){
+  const m = new T.Mesh(new T.TorusGeometry(r, tube, 10, 24), material);
+  m.position.set(x, y, z); return m;
+}
+/* 任意两点之间的杆件（管/腿/支臂），自动定向 */
+function strut(T, a, b, thick, material, depth=null){
+  const A = new T.Vector3(a[0], a[1], a[2]);
+  const Bv = new T.Vector3(b[0], b[1], b[2]);
+  const d = new T.Vector3().subVectors(Bv, A);
+  const len = d.length();
+  const m = new T.Mesh(new T.BoxGeometry(thick, len, depth || thick), material);
+  m.position.copy(A).addScaledVector(d, 0.5);
+  m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), d.clone().normalize());
+  return m;
+}
+
+/* ---------- 警示条纹贴图（程序化，不依赖外部图片） ---------- */
+let STRIPE_TEX = null;
+function stripeMat(T, repeatX=2){
+  if(!STRIPE_TEX){
+    const c = document.createElement('canvas');
+    c.width = 64; c.height = 64;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#14181c'; ctx.fillRect(0, 0, 64, 64);
+    ctx.strokeStyle = '#f2b626'; ctx.lineWidth = 15;
+    for(let i = -64; i < 128; i += 30){
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + 64, 64); ctx.stroke();
+    }
+    STRIPE_TEX = new T.CanvasTexture(c);
+    STRIPE_TEX.wrapS = STRIPE_TEX.wrapT = T.RepeatWrapping;
+    if(T.SRGBColorSpace) STRIPE_TEX.colorSpace = T.SRGBColorSpace;
+    STRIPE_TEX.anisotropy = 4;
   }
-  g.position.set(side*0.6, R, z);
+  const tex = STRIPE_TEX.clone();
+  tex.needsUpdate = true;
+  tex.repeat.set(repeatX, 1);
+  return new T.MeshStandardMaterial({map:tex, roughness:.62, metalness:.15});
+}
+
+/* ---------- 零件 ---------- */
+function boltRing(T, count, radius, material, y, parent){
+  for(let i=0;i<count;i++){
+    const a = i/count*Math.PI*2;
+    const b = C(T, 0.014, 0.014, 0.02, material, Math.cos(a)*radius, y, Math.sin(a)*radius, 8);
+    parent.add(b);
+  }
+}
+
+function superWheel(T, side, z, R0, W0, mTire, mRim, mHub){
+  const g = new T.Group();
+  const tire = C(T, R0, R0, W0, mTire, 0, 0, 0, 28); tire.rotation.z = Math.PI/2; g.add(tire);
+  const shoulder = C(T, R0*0.86, R0*0.9, W0*1.04, mTire, 0, 0, 0, 28);
+  shoulder.rotation.z = Math.PI/2; g.add(shoulder);
+  const rim = C(T, R0*0.58, R0*0.58, W0*1.06, mRim, 0, 0, 0, 24); rim.rotation.z = Math.PI/2; g.add(rim);
+  const hub = C(T, R0*0.2, R0*0.2, W0*1.14, mHub, 0, 0, 0, 16); hub.rotation.z = Math.PI/2; g.add(hub);
+  for(let i=0;i<6;i++){
+    const a = i/6*Math.PI*2;
+    const spoke = B(T, W0*0.9, R0*0.12, R0*0.5, mRim, 0, Math.cos(a)*R0*0.34, Math.sin(a)*R0*0.34);
+    spoke.rotation.x = a; g.add(spoke);
+  }
+  boltRing(T, 6, R0*0.2, mHub, 0, g);
+  for(let i=0;i<16;i++){
+    const a = i/16*Math.PI*2;
+    const lug = B(T, W0*1.08, R0*0.09, R0*0.16, mTire, 0, Math.cos(a)*R0*0.95, Math.sin(a)*R0*0.95);
+    lug.rotation.x = a; g.add(lug);
+  }
+  g.position.set(side*(W0*0.5 + 0.5), R0, z);
   return g;
 }
 
-function trackAssembly(T, side, mTrack, mFrame){
-  const g=new T.Group();
-  const W=0.26, L=0.9, H=0.34;
-  g.add(B(T,W,H,L,mTrack,0,0,0));
-  for(const zz of [-L/2+0.09, L/2-0.09]){
-    const w=C(T,0.13,0.13,W+0.02,mFrame,0,0,zz,16); w.rotation.z=Math.PI/2; g.add(w);
+function trackAssembly(T, side, mTrack, mFrame, mLight){
+  const g = new T.Group();
+  const W = 0.26, L = 1.04, H = 0.34, R0 = H/2, t = 0.036;
+  /* 体育场形履带环：外形挤出 + 内孔，得到真正的环形履带 */
+  const stadium = (rr) => {
+    const s = new T.Shape();
+    const half = Math.max(L/2 - rr, 0.001);
+    s.moveTo(-half, -rr);
+    s.lineTo(half, -rr);
+    s.absarc(half, 0, rr, -Math.PI/2, Math.PI/2, false);
+    s.lineTo(-half, rr);
+    s.absarc(-half, 0, rr, Math.PI/2, Math.PI*1.5, false);
+    return s;
+  };
+  const outer = stadium(R0);
+  outer.holes.push(stadium(R0 - t));
+  const beltGeo = new T.ExtrudeGeometry(outer, {depth:W, bevelEnabled:false, curveSegments:22});
+  beltGeo.rotateY(Math.PI/2);
+  beltGeo.translate(-W/2, 0, 0);
+  beltGeo.computeVertexNormals();
+  g.add(new T.Mesh(beltGeo, mTrack));
+  /* 触地/上沿履齿 */
+  for(const yy of [-R0 - 0.008, R0 + 0.008]){
+    for(let i=0;i<7;i++){
+      const zz = -(L/2 - R0) + (i/6)*(L - 2*R0);
+      g.add(B(T, W*1.02, 0.022, 0.06, mTrack, 0, yy, zz));
+    }
   }
-  g.position.set(side*0.55, H/2, 0);
+  /* 负重轮 + 驱动轮 */
+  for(const zz of [-0.3, 0, 0.3]){
+    const w = C(T, R0 - t - 0.02, R0 - t - 0.02, W + 0.02, mFrame, 0, 0, zz, 20);
+    w.rotation.z = Math.PI/2; g.add(w);
+    const hub = C(T, 0.035, 0.035, W + 0.06, mFrame, 0, 0, zz, 12);
+    hub.rotation.z = Math.PI/2; g.add(hub);
+  }
+  for(const zz of [-L/2 + R0, L/2 - R0]){
+    const sp = C(T, R0 - t - 0.01, R0 - t - 0.01, W + 0.01, mFrame, 0, 0, zz, 18);
+    sp.rotation.z = Math.PI/2; g.add(sp);
+  }
+  /* 侧向张紧臂与灯 */
+  g.add(B(T, 0.02, 0.05, L*0.6, mFrame, W/2 + 0.012, 0.02, 0));
+  const led = C(T, 0.02, 0.02, 0.03, mLight, W*0.6, 0.06, -L/2 + 0.18, 8);
+  led.rotation.z = Math.PI/2; g.add(led);
+  g.position.set(side*0.56, R0 + 0.02, 0);
   return g;
 }
 
-function arm6Axis(T, baseColor, endKind, mEnd){
-  const g=new T.Group();
-  const mArm=mat(T,baseColor,.5,.25);
-  g.add(C(T,0.16,0.18,0.12,mArm,0,0.06,0,18));
-  g.add(S(T,0.13,mArm,0,0.16,0));
-  const upper=B(T,0.12,0.5,0.12,mArm,0,0.42,0); upper.rotation.z=-0.35; g.add(upper);
-  g.add(S(T,0.11,mArm,0.15,0.6,0));
-  const fore=B(T,0.1,0.42,0.1,mArm,0.34,0.72,0); fore.rotation.z=0.55; g.add(fore);
-  g.add(S(T,0.08,mArm,0.5,0.88,0));
-  if(endKind==='pad'){
-    const pad=C(T,0.16,0.16,0.05,mEnd,0.58,0.9,0,18); pad.rotation.z=Math.PI/2; g.add(pad);
-  }else if(endKind==='spray'){
-    g.add(B(T,0.16,0.08,0.08,mEnd,0.58,0.88,0));
-    const nozzle=C(T,0.03,0.05,0.1,mEnd,0.68,0.88,0,10); nozzle.rotation.z=Math.PI/2; g.add(nozzle);
-  }else if(endKind==='gripper'){
-    g.add(B(T,0.05,0.16,0.05,mEnd,0.58,0.9,0.06));
-    g.add(B(T,0.05,0.16,0.05,mEnd,0.58,0.9,-0.06));
+function joint(T, mFrame, x, y, z, r=0.05){
+  const j = C(T, r, r, r*1.9, mFrame, x, y, z, 16); j.rotation.z = Math.PI/2; return j;
+}
+
+function arm6Axis(T, baseColor, endKind, mEnd, mDark){
+  const g = new T.Group();
+  const mArm = panelMat(T, baseColor, .38, .35);
+  /* 底座转台 */
+  g.add(R(T, 0.34, 0.1, 0.34, mDark, 0, 0.05, 0, 0.04));
+  g.add(C(T, 0.13, 0.15, 0.14, mArm, 0, 0.16, 0, 20));
+  g.add(joint(T, mDark, 0, 0.16, 0, 0.09));
+  /* 大臂 */
+  const upper = R(T, 0.13, 0.52, 0.13, mArm, 0, 0.44, 0, 0.03);
+  upper.rotation.z = -0.34; g.add(upper);
+  g.add(joint(T, mDark, 0.17, 0.63, 0, 0.075));
+  /* 小臂 */
+  const fore = R(T, 0.11, 0.44, 0.11, mArm, 0.35, 0.75, 0, 0.03);
+  fore.rotation.z = 0.56; g.add(fore);
+  g.add(joint(T, mDark, 0.51, 0.9, 0, 0.062));
+  /* 腕部 */
+  const wrist = C(T, 0.05, 0.05, 0.12, mDark, 0.58, 0.93, 0, 14); wrist.rotation.z = Math.PI/2; g.add(wrist);
+
+  if(endKind === 'pad'){
+    const pad = C(T, 0.17, 0.17, 0.05, mEnd, 0.63, 0.93, 0, 22); pad.rotation.z = Math.PI/2; g.add(pad);
+    const padRim = Tor(T, 0.17, 0.012, mDark, 0.65, 0.93, 0); padRim.rotation.y = Math.PI/2; g.add(padRim);
+  }else if(endKind === 'spray'){
+    g.add(B(T, 0.17, 0.09, 0.09, mEnd, 0.63, 0.92, 0));
+    const nozzle = C(T, 0.028, 0.045, 0.1, mDark, 0.73, 0.92, 0, 12); nozzle.rotation.z = Math.PI/2; g.add(nozzle);
+    const tip = C(T, 0.02, 0.02, 0.02, emitMat(T, PAL.led, 0.9), 0.79, 0.92, 0, 8); tip.rotation.z = Math.PI/2; g.add(tip);
+  }else if(endKind === 'gripper'){
+    g.add(B(T, 0.06, 0.16, 0.05, mEnd, 0.63, 0.96, 0.06));
+    g.add(B(T, 0.06, 0.16, 0.05, mEnd, 0.63, 0.96, -0.06));
+    g.add(B(T, 0.1, 0.05, 0.18, mEnd, 0.63, 0.87, 0));
   }else{
-    g.add(C(T,0.08,0.08,0.08,mEnd,0.58,0.88,0,14));
+    g.add(C(T, 0.075, 0.075, 0.09, mEnd, 0.63, 0.93, 0, 14));
   }
   return g;
 }
 
-function gantry(T, mFrame, mHyd, panel){
-  const g=new T.Group();
-  for(const xx of [-0.3,0.3]) g.add(B(T,0.08,1.3,0.08,mFrame,xx,0.65,0));
-  g.add(B(T,0.7,0.08,0.08,mFrame,0,1.25,0));
-  g.add(C(T,0.04,0.04,0.9,mHyd,0,0.6,0,12));
-  if(panel) g.add(B(T,1.1,0.55,0.06,mat(T,0xe9ecef,.7,.05),0,0.85,0.18));
+function gantry(T, mFrame, mHyd, panelMatIn, withPanel){
+  const g = new T.Group();
+  for(const xx of [-0.32, 0.32]){
+    g.add(R(T, 0.09, 1.34, 0.09, mFrame, xx, 0.67, 0, 0.02));
+    g.add(B(T, 0.11, 0.06, 0.11, mFrame, xx, 0.02, 0));
+    g.add(B(T, 0.11, 0.06, 0.11, mFrame, xx, 1.32, 0));
+  }
+  g.add(R(T, 0.76, 0.09, 0.1, mFrame, 0, 1.3, 0, 0.02));
+  g.add(C(T, 0.042, 0.042, 0.92, mHyd, 0, 0.62, 0, 14));
+  g.add(C(T, 0.028, 0.028, 0.5, matChrome(T), 0, 1.14, 0, 12));
+  /* 夹持臂 */
+  const upperArm = B(T, 0.5, 0.07, 0.07, mFrame, 0, 1.12, 0.2);
+  g.add(upperArm);
+  for(const xx of [-0.18, 0.18]){
+    g.add(B(T, 0.05, 0.16, 0.05, mFrame, xx, 1.03, 0.24));
+    g.add(B(T, 0.1, 0.03, 0.1, mFrame, xx, 0.95, 0.24));
+  }
+  if(withPanel){
+    const pn = R(T, 1.05, 0.56, 0.07, panelMatIn, 0, 0.72, 0.2, 0.02);
+    g.add(pn);
+    g.add(B(T, 1.02, 0.03, 0.02, mFrame, 0, 0.72, 0.24));
+  }
   return g;
 }
+
+function matChrome(T){ return rawMat(T, PAL.chrome, .22, .9); }
 
 function hose(T, pts, mHose, r=0.018){
-  const curve=new T.CatmullRomCurve3(pts.map(p=>new T.Vector3(...p)));
-  const geo=new T.TubeGeometry(curve,16,r,8,false);
-  return new T.Mesh(geo,mHose);
+  const curve = new T.CatmullRomCurve3(pts.map(p => new T.Vector3(p[0], p[1], p[2])));
+  const geo = new T.TubeGeometry(curve, 28, r, 8, false);
+  return new T.Mesh(geo, mHose);
 }
 
+function dishLight(T, x, y, z, color, r=0.045){
+  const g = new T.Group();
+  g.add(C(T, r, r*0.92, 0.03, emitMat(T, color, 1.4), 0, 0, 0, 14));
+  const ring = Tor(T, r*1.04, 0.008, rawMat(T, PAL.dark, .5, .5), 0, 0, 0);
+  ring.rotation.x = Math.PI/2; g.add(ring);
+  g.position.set(x, y, z);
+  return g;
+}
+
+function sensorMast(T, height){
+  const g = new T.Group();
+  g.add(C(T, 0.026, 0.03, height, matChrome(T), 0, height/2, 0, 12));
+  g.add(S(T, 0.05, rawMat(T, PAL.dark, .45, .4), 0, height, 0, 14));
+  g.add(dishLight(T, 0.04, height + 0.03, 0.03, PAL.led, 0.018));
+  return g;
+}
+
+/* ---------- 机型配置 ---------- */
 const MODEL_CFG = {
-  level:       { base:'offroad', color:PAL.orange },
-  screed:      { base:'cart',     color:PAL.pink },
-  trowel:      { base:'rideon',  color:PAL.orange },
-  panelMove:   { base:'cart',     color:PAL.blue },
-  panelInstall:{ base:'cart',     color:PAL.blue },
-  grind:       { base:'cart',     color:PAL.pink },
-  coat:        { base:'cart',     color:PAL.pink },
-  putty:       { base:'cart',     color:PAL.orange },
-  paint:       { base:'cart',     color:PAL.orange },
-  tile:        { base:'cart',     color:PAL.cyan },
-  pipeDetect:  { base:'track',    color:PAL.silver },
-  pipeRepair:  { base:'track',    color:PAL.silver },
-  facade:      { base:'track',    color:PAL.blue },
-  measure:     { base:'station',  color:PAL.yellow },
-  layOut:      { base:'station',  color:PAL.yellow }
+  level:        { base:'offroad', color:PAL.orange },
+  screed:       { base:'cart',    color:PAL.pink   },
+  trowel:       { base:'rideon',  color:PAL.orange },
+  panelMove:    { base:'cart',    color:PAL.blue   },
+  panelInstall: { base:'cart',    color:PAL.blue   },
+  grind:        { base:'cart',    color:PAL.pink   },
+  coat:         { base:'cart',    color:PAL.pink   },
+  putty:        { base:'cart',    color:PAL.orange },
+  paint:        { base:'cart',    color:PAL.orange },
+  tile:         { base:'cart',    color:PAL.cyan   },
+  pipeDetect:   { base:'track',   color:PAL.silver },
+  pipeRepair:   { base:'track',   color:PAL.silver },
+  facade:       { base:'track',   color:PAL.blue   },
+  measure:      { base:'station', color:PAL.yellow },
+  layOut:       { base:'station', color:PAL.yellow }
 };
 
 function buildModel(T, id){
-  const root=new T.Group();
-  const mBody=mat(T,PAL.body,.7,.35);
-  const mDark=mat(T,PAL.dark,.6,.4);
-  const mTire=mat(T,PAL.tire,.95,.02);
-  const mRim=mat(T,PAL.rim,.4,.7);
-  const mHose=mat(T,PAL.hose,.8,.1);
-  const cfg = MODEL_CFG[id];
-  const main = mat(T, cfg.color, .55, .2);
+  const root = new T.Group();
+  const cfg = MODEL_CFG[id] || MODEL_CFG.level;
+  const mBody   = panelMat(T, PAL.body, .55, .3);
+  const mDark   = rawMat(T, PAL.dark, .55, .38);
+  const mTire   = rawMat(T, PAL.tire, .95, .02);
+  const mRim    = rawMat(T, PAL.rim, .32, .78);
+  const mHub    = rawMat(T, PAL.chrome, .22, .9);
+  const mHose   = rawMat(T, PAL.hose, .82, .08);
+  const mMain   = panelMat(T, new T.Color(cfg.color).lerp(new T.Color(0x9aa3ab), 0.16).getHex(), .46, .2);
+  const mAccent = panelMat(T, 0xf0f3f6, .45, .1);
+  const mGlass  = new T.MeshPhysicalMaterial({
+    color:PAL.glass, roughness:.12, metalness:.1, transparent:true, opacity:.62,
+    clearcoat:1, clearcoatRoughness:.08
+  });
+  const mEnd    = rawMat(T, PAL.dark, .5, .4);
+  const mHazard = stripeMat(T, 2);
 
+  /* 通用尾部/侧向标识 */
+  function hazardStrip(parent, w, x, y, z, rotY=0){
+    const s = new T.Mesh(new T.BoxGeometry(w, 0.05, 0.012), mHazard);
+    s.position.set(x, y, z); s.rotation.y = rotY; parent.add(s);
+  }
+  function cornerLights(parent, w, h, d, y){
+    for(const sx of [-1, 1]){
+      parent.add(dishLight(T, sx*(w/2 - 0.07), y, d/2 + 0.005, PAL.amber, 0.032));
+    }
+  }
+
+  /* ---------- 底盘 ---------- */
   switch(cfg.base){
-    case 'offroad':
-      root.add(B(T,1.15,0.5,1.0,mBody,0,0.55,0));
-      root.add(B(T,1.18,0.16,1.02,main,0,0.88,0));
-      root.add(B(T,1.0,0.42,0.08,mDark,0,0.55,-0.5));
-      root.add(offroadWheel(T,1,0.28,mTire,mRim));
-      root.add(offroadWheel(T,-1,0.28,mTire,mRim));
-      root.add(offroadWheel(T,1,-0.3,mTire,mRim));
-      root.add(offroadWheel(T,-1,-0.3,mTire,mRim));
-      break;
-    case 'rideon':
-      root.add(B(T,1.1,0.4,0.9,main,0,0.5,0));
-      for(const xx of [-0.32,0.32]){
-        root.add(C(T,0.34,0.34,0.06,mat(T,PAL.blade,.5,.6),xx,0.12,0.15,24));
-        root.add(C(T,0.36,0.36,0.05,mDark,xx,0.14,0.15,24));
+    case 'offroad': {
+      /* 车架 + 车体 */
+      root.add(R(T, 1.1, 0.16, 1.5, mDark, 0, 0.28, 0, 0.04));
+      root.add(R(T, 1.16, 0.5, 1.0, mBody, 0, 0.6, 0.05, 0.05));
+      root.add(R(T, 1.18, 0.14, 1.02, mMain, 0, 0.9, 0.05, 0.05));
+      /* 发动机舱盖分缝 */
+      root.add(B(T, 1.02, 0.02, 0.72, mDark, 0, 0.975, 0.16));
+      /* 前格栅 */
+      for(let i=0;i<5;i++) root.add(B(T, 0.9, 0.035, 0.02, mDark, 0, 0.6 + i*0.06, -0.46));
+      hazardStrip(root, 1.0, 0, 0.52, -0.485);
+      /* 挡泥板 */
+      for(const sx of [-1,1]) for(const zz of [0.42, -0.42]){
+        root.add(R(T, 0.2, 0.06, 0.62, mDark, sx*0.6, 0.58, zz, 0.03));
       }
-      root.add(B(T,0.4,0.12,0.4,mDark,0,0.85,0.05));
-      root.add(B(T,0.4,0.45,0.1,mDark,0,1.1,-0.12));
-      for(const xx of [-0.42,0.42]){
-        const stick=C(T,0.02,0.02,0.5,mDark,xx,0.7,0.2,8); stick.rotation.z=0.15; root.add(stick);
-        root.add(S(T,0.05,mDark,xx+0.03,0.95,0.2));
+      /* 车轮 */
+      root.add(superWheel(T, 1, 0.42, 0.34, 0.22, mTire, mRim, mHub));
+      root.add(superWheel(T, -1, 0.42, 0.34, 0.22, mTire, mRim, mHub));
+      root.add(superWheel(T, 1, -0.42, 0.34, 0.22, mTire, mRim, mHub));
+      root.add(superWheel(T, -1, -0.42, 0.34, 0.22, mTire, mRim, mHub));
+      /* 驾驶位 */
+      root.add(R(T, 0.34, 0.1, 0.3, mDark, 0, 1.0, -0.2, 0.03));
+      root.add(R(T, 0.34, 0.34, 0.08, mDark, 0, 1.16, -0.32, 0.03));
+      /* 排气 */
+      root.add(C(T, 0.035, 0.04, 0.34, mHub, 0.44, 1.14, 0.3, 12));
+      /* 灯 */
+      cornerLights(root, 1.16, 0.5, 1.0, 0.9);
+      break;
+    }
+    case 'rideon': {
+      root.add(R(T, 1.14, 0.34, 0.94, mMain, 0, 0.46, 0, 0.06));
+      root.add(R(T, 1.06, 0.1, 0.88, mDark, 0, 0.66, 0, 0.04));
+      /* 双抹光盘 + 护罩 */
+      for(const xx of [-0.31, 0.31]){
+        root.add(C(T, 0.34, 0.34, 0.05, rawMat(T, PAL.blade, .45, .6), xx, 0.12, 0.2, 28));
+        root.add(C(T, 0.36, 0.36, 0.045, mDark, xx, 0.16, 0.2, 28));
+        const ring = Tor(T, 0.33, 0.014, mMain, xx, 0.18, 0.2); ring.rotation.x = Math.PI/2; root.add(ring);
+        for(let i=0;i<4;i++){
+          const a = i/4*Math.PI*2 + 0.4;
+          root.add(B(T, 0.5, 0.012, 0.05, mDark, xx, 0.09, 0.2 + 0.0));
+        }
       }
-      break;
-    case 'cart':
-      root.add(B(T,0.9,0.55,0.7,main,0,0.5,0));
-      root.add(B(T,0.86,0.12,0.66,mDark,0,0.84,0));
-      for(const sx of [-1,1]) for(const zz of [-0.26,0.26]){
-        const w=C(T,0.12,0.12,0.08,mTire,sx*0.42,0.12,zz,14); w.rotation.z=Math.PI/2; root.add(w);
+      /* 座椅 + 护栏 */
+      root.add(R(T, 0.42, 0.12, 0.4, mDark, 0, 0.78, 0.02, 0.03));
+      root.add(R(T, 0.42, 0.42, 0.1, mDark, 0, 1.0, -0.16, 0.03));
+      for(const sx of [-0.5, 0.5]) for(const zz of [-0.36, 0.36]){
+        root.add(C(T, 0.016, 0.016, 0.5, mHub, sx, 0.95, zz, 10));
       }
+      root.add(B(T, 1.02, 0.03, 0.03, mHub, 0, 1.19, -0.36));
+      root.add(B(T, 1.02, 0.03, 0.03, mHub, 0, 1.19, 0.36));
+      for(const sx of [-0.5, 0.5]) root.add(B(T, 0.03, 0.03, 0.74, mHub, sx, 1.19, 0));
+      /* 操纵杆 */
+      for(const xx of [-0.42, 0.42]){
+        const stick = C(T, 0.022, 0.022, 0.46, mDark, xx, 0.68, 0.16, 10);
+        stick.rotation.z = 0.16; root.add(stick);
+        root.add(S(T, 0.05, mDark, xx + 0.04, 0.9, 0.16));
+      }
+      /* 小轮 */
+      for(const sx of [-1, 1]) for(const zz of [-0.42, 0.42]){
+        const w = C(T, 0.1, 0.1, 0.07, mTire, sx*0.55, 0.1, zz, 16); w.rotation.z = Math.PI/2; root.add(w);
+      }
+      hazardStrip(root, 0.9, 0, 0.32, 0.48);
+      cornerLights(root, 1.14, 0.34, 0.94, 0.6);
       break;
-    case 'track':
-      root.add(trackAssembly(T,1,mat(T,PAL.tire,.9,.05),mDark));
-      root.add(trackAssembly(T,-1,mat(T,PAL.tire,.9,.05),mDark));
-      root.add(B(T,0.7,0.28,0.7,mat(T,PAL.silver,.5,.5),0,0.34,0));
+    }
+    case 'cart': {
+      root.add(R(T, 0.92, 0.5, 0.72, mBody, 0, 0.46, 0, 0.06));
+      root.add(R(T, 0.94, 0.12, 0.74, mMain, 0, 0.76, 0, 0.05));
+      root.add(R(T, 0.78, 0.06, 0.6, mDark, 0, 0.21, 0, 0.03));
+      /* 侧向散热格栅 */
+      for(const sx of [-1, 1]){
+        for(let i=0;i<4;i++){
+          root.add(B(T, 0.02, 0.03, 0.5, mDark, sx*0.465, 0.4 + i*0.07, 0));
+        }
+      }
+      hazardStrip(root, 0.8, 0, 0.27, 0.365);
+      hazardStrip(root, 0.8, 0, 0.27, -0.365);
+      /* 万向轮 */
+      for(const sx of [-1, 1]) for(const zz of [-0.26, 0.26]){
+        const w = C(T, 0.115, 0.115, 0.075, mTire, sx*0.42, 0.13, zz, 18); w.rotation.z = Math.PI/2; root.add(w);
+        root.add(C(T, 0.05, 0.05, 0.09, mRim, sx*0.42, 0.13, zz, 12));
+      }
+      /* 前部防撞杠 + 急停 */
+      root.add(B(T, 0.8, 0.05, 0.05, mDark, 0, 0.3, 0.37));
+      root.add(C(T, 0.045, 0.045, 0.03, emitMat(T, PAL.red, .9), 0.3, 0.83, 0.3, 14));
+      cornerLights(root, 0.92, 0.5, 0.72, 0.8);
       break;
-    case 'station':
-      const mYellow=mat(T,PAL.yellow,.5,.2);
+    }
+    case 'track': {
+      root.add(trackAssembly(T, 1, rawMat(T, PAL.tire, .9, .06), mDark, emitMat(T, PAL.led, 1.2)));
+      root.add(trackAssembly(T, -1, rawMat(T, PAL.tire, .9, .06), mDark, emitMat(T, PAL.led, 1.2)));
+      root.add(R(T, 0.74, 0.26, 0.74, rawMat(T, PAL.silver, .4, .6), 0, 0.32, 0, 0.04));
+      root.add(R(T, 0.66, 0.14, 0.66, mMain, 0, 0.5, 0, 0.05));
+      root.add(B(T, 0.5, 0.02, 0.5, mDark, 0, 0.575, 0));
+      hazardStrip(root, 0.6, 0, 0.44, 0.375);
+      break;
+    }
+    case 'station': {
+      /* 三脚架：腿从云台真正接到地面，两点定向 */
+      const hubY = 1.02, footR = 0.52, legR = 0.1;
       for(let i=0;i<3;i++){
-        const a=i/3*Math.PI*2+0.3;
-        const leg=B(T,0.07,1.1,0.07,mYellow,Math.cos(a)*0.28,0.5,Math.sin(a)*0.28);
-        leg.rotation.z=Math.cos(a)*0.28; leg.rotation.x=-Math.sin(a)*0.28; root.add(leg);
+        const a = i/3*Math.PI*2 + 0.5;
+        const top = [Math.cos(a)*legR, hubY, Math.sin(a)*legR];
+        const mid = [Math.cos(a)*(footR*0.6), hubY*0.5, Math.sin(a)*(footR*0.6)];
+        const bot = [Math.cos(a)*footR, 0.045, Math.sin(a)*footR];
+        root.add(strut(T, top, mid, 0.05, mMain));
+        root.add(strut(T, mid, bot, 0.038, rawMat(T, PAL.silver, .35, .6)));
+        const kN = S(T, 0.035, mDark, mid[0], mid[1], mid[2], 12); root.add(kN);
+        const foot = C(T, 0.045, 0.055, 0.05, mDark, bot[0], bot[1], bot[2], 12); root.add(foot);
       }
-      root.add(C(T,0.14,0.16,0.1,mDark,0,1.12,0,16));
-      root.add(B(T,0.34,0.36,0.3,main,0,1.34,0));
-      const lens=C(T,0.07,0.07,0.12,mDark,0,1.34,0.18,14); lens.rotation.x=Math.PI/2; root.add(lens);
+      /* 云台 + 基座 */
+      root.add(C(T, 0.15, 0.185, 0.07, mDark, 0, hubY, 0, 20));
+      root.add(C(T, 0.1, 0.1, 0.05, mHub, 0, hubY + 0.05, 0, 18));
+      /* 仪器头 */
+      root.add(R(T, 0.34, 0.36, 0.3, mMain, 0, hubY + 0.28, 0, 0.05));
+      root.add(R(T, 0.29, 0.09, 0.26, mAccent, 0, hubY + 0.5, 0, 0.03));
+      /* 镜筒 */
+      const tube = C(T, 0.072, 0.072, 0.15, mDark, 0, hubY + 0.28, 0.21, 18); tube.rotation.x = Math.PI/2; root.add(tube);
+      const lens = C(T, 0.06, 0.06, 0.02, emitMat(T, PAL.led, .55), 0, hubY + 0.28, 0.295, 18); lens.rotation.x = Math.PI/2; root.add(lens);
+      /* 提手 */
+      for(const sx of [-0.17, 0.17]) root.add(C(T, 0.017, 0.017, 0.14, mHub, sx, hubY + 0.56, 0, 10));
+      root.add(B(T, 0.38, 0.022, 0.028, mHub, 0, hubY + 0.63, 0));
+      /* 屏幕 + 按键 */
+      root.add(B(T, 0.16, 0.1, 0.012, emitMat(T, 0x2a7fa8, .35), 0, hubY + 0.24, -0.155));
+      for(let i=0;i<3;i++) root.add(B(T, 0.03, 0.02, 0.012, mDark, -0.06 + i*0.06, hubY + 0.15, -0.155));
       break;
+    }
   }
 
-  const mEnd=mat(T,PAL.dark,.5,.4);
+  /* ---------- 机型专属作业件 ---------- */
   switch(id){
-    case 'level':
-      for(const xx of [-0.22,0.22]){
-        root.add(C(T,0.03,0.03,1.15,mat(T,PAL.chrome,.25,.85),xx,1.3,-0.42,12));
-        root.add(B(T,0.16,0.26,0.12,mat(T,PAL.red,.45,.2),xx,1.9,-0.42));
+    case 'level': {
+      /* 激光信号柱 */
+      for(const xx of [-0.24, 0.24]){
+        root.add(C(T, 0.028, 0.028, 1.1, matChrome(T), xx, 1.45, -0.34, 12));
+        root.add(C(T, 0.05, 0.05, 0.06, mDark, xx, 0.94, -0.34, 12));
+        const cap = R(T, 0.13, 0.22, 0.1, rawMat(T, PAL.red, .4, .2), xx, 2.03, -0.34, 0.02); root.add(cap);
+        root.add(dishLight(T, xx, 2.03, -0.285, PAL.led, 0.028));
       }
-      const arm=B(T,0.12,0.12,0.7,mDark,0,0.42,-0.85); arm.rotation.x=-0.18; root.add(arm);
-      root.add(B(T,1.35,0.16,0.28,mat(T,PAL.blade,.5,.6),0,0.22,-1.2));
-      root.add(B(T,1.38,0.06,0.06,mDark,0,0.16,-1.34));
-      root.add(hose(T,[[-0.22,1.6,-0.42],[-0.3,0.8,-0.6],[-0.15,0.5,-0.9]],mHose));
-      root.add(hose(T,[[0.22,1.6,-0.42],[0.3,0.8,-0.6],[0.15,0.5,-0.9]],mHose));
+      /* 伸臂 + 刮板 */
+      const arm = R(T, 0.1, 0.1, 0.66, mDark, 0, 0.5, -0.8, 0.02);
+      arm.rotation.x = -0.16; root.add(arm);
+      root.add(R(T, 1.4, 0.14, 0.26, rawMat(T, PAL.blade, .45, .62), 0, 0.24, -1.16, 0.03));
+      root.add(B(T, 1.42, 0.05, 0.05, mDark, 0, 0.17, -1.28));
+      root.add(B(T, 0.9, 0.02, 0.02, mHazard, 0, 0.32, -1.03));
+      /* 振捣棒 + 软管 */
+      for(const xx of [-0.2, 0.2]) root.add(hose(T, [[xx, 1.9, -0.34], [xx*1.3, 1.0, -0.5], [xx*0.8, 0.45, -0.86]], mHose, 0.016));
       break;
-    case 'screed':
-      const a1=B(T,0.1,0.1,0.85,mDark,0,0.7,-0.55); a1.rotation.x=0.5; root.add(a1);
-      const roller=C(T,0.07,0.07,1.2,mat(T,PAL.blade,.5,.6),0,0.25,-1.05,16); roller.rotation.z=Math.PI/2; root.add(roller);
+    }
+    case 'screed': {
+      const a1 = R(T, 0.09, 0.09, 0.8, mDark, 0, 0.72, -0.52, 0.02);
+      a1.rotation.x = 0.5; root.add(a1);
+      /* 抹平横梁 + 辊 */
+      root.add(R(T, 1.3, 0.1, 0.12, mDark, 0, 0.4, -0.95, 0.02));
+      const roller = C(T, 0.075, 0.075, 1.24, rawMat(T, PAL.blade, .42, .68), 0, 0.28, -1.02, 22);
+      roller.rotation.z = Math.PI/2; root.add(roller);
+      root.add(C(T, 0.05, 0.05, 1.26, mHub, 0, 0.28, -1.02, 12));
+      for(const sx of [-0.62, 0.62]) root.add(B(T, 0.04, 0.16, 0.14, mDark, sx, 0.28, -1.02));
       break;
-    case 'panelMove': root.add(gantry(T,mDark,mat(T,PAL.red,.4,.3),false)); break;
-    case 'panelInstall': root.add(gantry(T,mDark,mat(T,PAL.red,.4,.3),true)); break;
-    case 'grind':
-      root.add(C(T,0.3,0.3,0.06,mEnd,0,0.12,-0.5,24));
-      root.add(C(T,0.26,0.26,0.4,main,0,1.15,0,18));
-      root.add(hose(T,[[0.2,1.1,0],[0.45,0.9,-0.2],[0.2,0.3,-0.5]],mHose,0.03));
+    }
+    case 'panelMove': {
+      root.add(gantry(T, mDark, rawMat(T, PAL.red, .4, .3), mAccent, false));
+      /* 条板托架 */
+      for(const zz of [-0.16, 0.16]) root.add(B(T, 0.9, 0.05, 0.06, mDark, 0, 0.42, zz));
+      root.add(B(T, 0.06, 0.4, 1.0, mDark, -0.42, 0.62, 0));
       break;
-    case 'coat':
-      const a2=B(T,0.1,0.1,0.8,mDark,0,0.65,-0.5); a2.rotation.x=0.45; root.add(a2);
-      root.add(B(T,0.9,0.12,0.16,mat(T,PAL.blade,.5,.6),0,0.22,-1.0));
+    }
+    case 'panelInstall': {
+      root.add(gantry(T, mDark, rawMat(T, PAL.red, .4, .3), mAccent, true));
+      /* 待装墙板 */
+      root.add(R(T, 1.0, 0.9, 0.06, rawMat(T, 0xdfe4e8, .8, .04), 0, 0.95, 0.26, 0.015));
+      root.add(B(T, 1.0, 0.03, 0.02, mDark, 0, 1.4, 0.3));
       break;
-    case 'putty':
-      root.add(B(T,0.5,1.0,0.5,main,0.18,1.0,0));
-      const armP=arm6Axis(T,PAL.orange,'pad',mEnd); armP.position.set(-0.15,0.55,0); root.add(armP);
-      break;
-    case 'paint':
-      root.add(B(T,0.5,1.2,0.5,main,0.18,1.1,0));
-      const armPa=arm6Axis(T,PAL.orange,'spray',mEnd); armPa.position.set(-0.15,0.6,0); root.add(armPa);
-      break;
-    case 'tile':
-      const hopper=B(T,0.6,0.5,0.5,main,0,0.5,0); hopper.rotation.x=-0.35; root.add(hopper);
-      const armT=arm6Axis(T,PAL.dark,'pad',mat(T,PAL.cyan,.5,.2)); armT.position.set(0,0.7,0); root.add(armT);
-      break;
-    case 'pipeDetect':
-      root.add(C(T,0.03,0.03,0.5,mat(T,PAL.chrome,.25,.85),0,0.6,0,10));
-      root.add(B(T,0.2,0.14,0.14,mEnd,0,0.9,0));
-      const lensD=C(T,0.05,0.05,0.06,mDark,0,0.9,0.1,12); lensD.rotation.x=Math.PI/2; root.add(lensD);
-      root.add(S(T,0.05,mat(T,0xfff2b0,.4,.1),0.12,0.86,0));
-      root.add(S(T,0.05,mat(T,0xfff2b0,.4,.1),-0.12,0.86,0));
-      break;
-    case 'pipeRepair':
-      const sc1=B(T,0.05,0.6,0.05,mDark,-0.1,0.6,0); sc1.rotation.z=0.5; root.add(sc1);
-      const sc2=B(T,0.05,0.6,0.05,mDark,0.1,0.6,0); sc2.rotation.z=-0.5; root.add(sc2);
-      root.add(B(T,0.4,0.12,0.2,mEnd,0,0.95,0));
-      root.add(hose(T,[[0.2,0.5,0.3],[0.4,0.3,0.5],[0.3,0.1,0.7]],mat(T,PAL.green,.7,.1),0.025));
-      break;
-    case 'facade':
-      root.add(B(T,0.7,0.2,0.9,main,0,0.3,0));
-      for(const sx of [-0.3,0.3]) for(const zz of [-0.35,0.35]){
-        root.add(C(T,0.1,0.12,0.06,mDark,sx,0.12,zz,16));
-        const wf=C(T,0.07,0.07,0.06,mDark,sx,0.2,zz); wf.rotation.z=Math.PI/2; root.add(wf);
+    }
+    case 'grind': {
+      /* 前置双研磨盘：支臂 + 独立盘体 + 护圈 + 吸尘罩 */
+      for(const xx of [-0.26, 0.26]){
+        root.add(strut(T, [xx, 0.34, -0.3], [xx, 0.3, -0.62], 0.07, mDark));
+        root.add(C(T, 0.05, 0.05, 0.14, mHub, xx, 0.26, -0.66, 14));
       }
-      root.add(B(T,0.5,0.1,0.12,mEnd,0,0.12,-0.45));
-      root.add(B(T,0.5,0.1,0.12,mEnd,0,0.12,0.45));
+      for(const xx of [-0.26, 0.26]){
+        root.add(C(T, 0.24, 0.24, 0.07, rawMat(T, PAL.blade, .48, .62), xx, 0.095, -0.7, 28));
+        root.add(C(T, 0.07, 0.07, 0.12, mHub, xx, 0.17, -0.7, 14));
+        const ring = Tor(T, 0.235, 0.013, mMain, xx, 0.14, -0.7); ring.rotation.x = Math.PI/2; root.add(ring);
+        for(let i=0;i<3;i++){
+          const a = i/3*Math.PI*2;
+          root.add(B(T, 0.11, 0.02, 0.06, mDark, xx + Math.cos(a)*0.15, 0.06, -0.7 + Math.sin(a)*0.15));
+        }
+      }
+      /* 吸尘罩 + 集尘桶 */
+      const hood = C(T, 0.3, 0.34, 0.1, mDark, 0, 0.24, -0.68, 22);
+      hood.rotation.z = 0; root.add(hood);
+      root.add(C(T, 0.24, 0.24, 0.42, mAccent, 0, 1.16, 0.05, 24));
+      root.add(C(T, 0.25, 0.25, 0.04, mDark, 0, 1.38, 0.05, 24));
+      root.add(C(T, 0.25, 0.25, 0.04, mDark, 0, 0.94, 0.05, 24));
+      for(const sx of [-1, 1]) root.add(B(T, 0.05, 0.1, 0.02, mHub, sx*0.2, 1.2, 0.05));
+      root.add(hose(T, [[0.22, 1.1, 0.05], [0.44, 0.86, -0.26], [0.3, 0.34, -0.6]], mHose, 0.032));
+      root.add(hose(T, [[-0.2, 0.98, 0.02], [-0.42, 0.7, -0.2], [-0.26, 0.3, -0.62]], mHose, 0.028));
       break;
+    }
+    case 'coat': {
+      const a2 = R(T, 0.09, 0.09, 0.76, mDark, 0, 0.66, -0.48, 0.02);
+      a2.rotation.x = 0.46; root.add(a2);
+      /* 涂敷辊架 */
+      root.add(R(T, 1.0, 0.12, 0.14, mDark, 0, 0.42, -0.9, 0.02));
+      const roll = C(T, 0.09, 0.09, 1.0, rawMat(T, 0x2f6d86, .55, .3), 0, 0.24, -0.94, 20);
+      roll.rotation.z = Math.PI/2; root.add(roll);
+      for(const sx of [-0.5, 0.5]) root.add(B(T, 0.05, 0.2, 0.16, mDark, sx, 0.3, -0.9));
+      /* 涂料箱 */
+      root.add(R(T, 0.44, 0.24, 0.42, mAccent, 0, 0.95, 0.12, 0.03));
+      root.add(C(T, 0.05, 0.05, 0.1, mDark, 0, 1.09, 0.12, 12));
+      break;
+    }
+    case 'putty': {
+      root.add(R(T, 0.46, 0.96, 0.46, mMain, 0.2, 1.06, 0, 0.05));
+      root.add(R(T, 0.4, 0.06, 0.4, mAccent, 0.2, 1.55, 0, 0.03));
+      /* 料桶 */
+      root.add(C(T, 0.16, 0.16, 0.34, mAccent, 0.2, 0.72, 0.3, 18));
+      root.add(hose(T, [[0.36, 1.1, 0.16], [0.06, 1.2, 0.24], [-0.06, 0.9, 0.12]], mHose, 0.02));
+      const armP = arm6Axis(T, PAL.orange, 'pad', mEnd, mDark);
+      armP.position.set(-0.12, 0.6, 0.04); root.add(armP);
+      break;
+    }
+    case 'paint': {
+      root.add(R(T, 0.48, 1.18, 0.48, mMain, 0.2, 1.18, 0, 0.05));
+      root.add(R(T, 0.42, 0.06, 0.42, mAccent, 0.2, 1.79, 0, 0.03));
+      root.add(B(T, 0.18, 0.02, 0.02, mHazard, 0.2, 1.5, 0.245));
+      root.add(C(T, 0.15, 0.15, 0.3, mAccent, 0.2, 0.78, -0.28, 18));
+      const armPa = arm6Axis(T, PAL.orange, 'spray', mEnd, mDark);
+      armPa.position.set(-0.14, 0.64, 0.02); root.add(armPa);
+      break;
+    }
+    case 'tile': {
+      const hopper = R(T, 0.62, 0.44, 0.52, mMain, 0, 0.56, 0.06, 0.04);
+      hopper.rotation.x = -0.3; root.add(hopper);
+      root.add(R(T, 0.6, 0.04, 0.5, mDark, 0, 0.76, 0.02, 0.02));
+      /* 取砖仓斜面 */
+      const ramp = R(T, 0.5, 0.04, 0.62, mAccent, 0, 0.34, -0.42, 0.02);
+      ramp.rotation.x = 0.5; root.add(ramp);
+      const armT = arm6Axis(T, PAL.dark, 'pad', rawMat(T, PAL.cyan, .45, .25), mDark);
+      armT.position.set(0.02, 0.72, 0.08); root.add(armT);
+      break;
+    }
+    case 'pipeDetect': {
+      root.add(C(T, 0.028, 0.028, 0.46, matChrome(T), 0, 0.72, 0.02, 10));
+      const head = R(T, 0.22, 0.15, 0.16, mEnd, 0, 1.02, 0.02, 0.02); root.add(head);
+      const lensD = C(T, 0.05, 0.05, 0.07, mDark, 0, 1.02, 0.11, 14); lensD.rotation.x = Math.PI/2; root.add(lensD);
+      root.add(dishLight(T, 0.14, 0.99, 0.06, 0xfff2b0, 0.03));
+      root.add(dishLight(T, -0.14, 0.99, 0.06, 0xfff2b0, 0.03));
+      root.add(C(T, 0.06, 0.06, 0.1, mDark, 0, 0.52, 0, 14));
+      /* 线缆盘 */
+      const reel = C(T, 0.16, 0.16, 0.3, mDark, 0.42, 0.42, 0.2, 18); reel.rotation.z = Math.PI/2; root.add(reel);
+      root.add(hose(T, [[0.42, 0.5, 0.34], [0.2, 0.3, 0.42], [-0.1, 0.2, 0.5]], mHose, 0.014));
+      break;
+    }
+    case 'pipeRepair': {
+      /* 剪式升降 */
+      for(const sx of [-1, 1]){
+        const s1 = R(T, 0.05, 0.62, 0.05, mDark, sx*0.1, 0.62, 0, 0.01);
+        s1.rotation.z = sx*0.5; root.add(s1);
+      }
+      root.add(R(T, 0.44, 0.12, 0.22, mEnd, 0, 0.98, 0, 0.02));
+      const headR = R(T, 0.2, 0.16, 0.34, mMain, 0, 1.08, 0.04, 0.02); root.add(headR);
+      root.add(C(T, 0.04, 0.04, 0.1, emitMat(T, PAL.led, 1.0), 0, 1.08, 0.22, 10));
+      root.add(hose(T, [[0.22, 0.5, 0.3], [0.42, 0.3, 0.48], [0.3, 0.12, 0.66]], rawMat(T, PAL.green, .7, .1), 0.022));
+      break;
+    }
+    case 'facade': {
+      /* 吸附式机身 + 四角吸盘转轮 */
+      root.add(R(T, 0.76, 0.2, 0.96, mMain, 0, 0.32, 0, 0.04));
+      root.add(R(T, 0.6, 0.06, 0.8, mAccent, 0, 0.44, 0, 0.03));
+      for(const sx of [-0.3, 0.3]) for(const zz of [-0.36, 0.36]){
+        root.add(C(T, 0.1, 0.12, 0.07, mDark, sx, 0.12, zz, 18));
+        const wf = C(T, 0.07, 0.07, 0.06, mDark, sx, 0.2, zz, 14); wf.rotation.z = Math.PI/2; root.add(wf);
+        const cup = C(T, 0.05, 0.07, 0.04, rawMat(T, 0x33383d, .8, .05), sx, 0.05, zz, 14);
+        root.add(cup);
+      }
+      /* 上下清洗滚刷 */
+      for(const zz of [-0.44, 0.44]){
+        const brush = C(T, 0.11, 0.11, 0.5, rawMat(T, 0x5f7a86, .9, .05), 0, 0.13, zz, 18);
+        brush.rotation.z = Math.PI/2; root.add(brush);
+        for(let i=0;i<8;i++){
+          const a = i/8*Math.PI*2;
+          const tuft = B(T, 0.5, 0.03, 0.03, rawMat(T, 0x8fa6b3, .95, .02), 0, 0.13 + Math.cos(a)*0.1, zz + Math.sin(a)*0.1);
+          tuft.rotation.x = a; root.add(tuft);
+        }
+      }
+      root.add(C(T, 0.03, 0.03, 0.16, matChrome(T), 0, 0.56, -0.3, 10));
+      root.add(dishLight(T, 0, 0.64, -0.3, PAL.amber, 0.028));
+      break;
+    }
+    case 'measure': {
+      /* 测距传感仓 + 短天线 + 指示灯 */
+      root.add(R(T, 0.14, 0.1, 0.1, mDark, -0.12, 1.2, 0.19, 0.02));
+      root.add(C(T, 0.04, 0.04, 0.02, emitMat(T, PAL.led, .8), -0.12, 1.2, 0.25, 12));
+      root.add(B(T, 0.12, 0.02, 0.02, mHazard, 0, 1.36, 0.16));
+      const mastM = sensorMast(T, 0.2); mastM.position.set(0.14, 1.46, -0.04); root.add(mastM);
+      root.add(C(T, 0.028, 0.028, 0.05, emitMat(T, PAL.amber, 1.2), 0.14, 1.7, -0.04, 10));
+      break;
+    }
+    case 'layOut': {
+      /* 放样：激光头 + 显示屏 + 状态灯带 */
+      const mastL = sensorMast(T, 0.16); mastL.position.set(0.16, 1.46, 0.02); root.add(mastL);
+      const head = C(T, 0.055, 0.055, 0.09, mDark, 0, 1.3, 0.24, 16); head.rotation.x = Math.PI/2; root.add(head);
+      root.add(dishLight(T, 0, 1.3, 0.29, PAL.amber, 0.022));
+      for(let i=0;i<4;i++) root.add(B(T, 0.05, 0.014, 0.012, mAccent, -0.075 + i*0.05, 1.2, -0.155));
+      root.add(B(T, 0.14, 0.02, 0.02, mHazard, 0, 1.1, 0.155));
+      break;
+    }
   }
+
+  /* ---------- 统一收尾：居中、阴影、材质补偿 ---------- */
+  root.traverse(o => {
+    if(o.isMesh){
+      o.castShadow = true;
+      o.receiveShadow = true;
+      if(o.material && o.material.isMeshStandardMaterial){
+        o.material.envMapIntensity = 1.05;
+      }
+    }
+  });
   return root;
 }
 
 export { buildModel, PAL };
+
+
+
