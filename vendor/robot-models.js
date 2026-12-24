@@ -580,9 +580,9 @@ function buildModel(T, id){
       const beamY = 0.54, beamZ = -0.72;
       root.add(R(T, 1.06, 0.12, 0.14, mDark, 0, beamY, beamZ, 0.02));
       for(const sx of [-1, 1]){
-        root.add(B(T, 0.09, 0.1, 0.14, mDark, sx*0.3, 0.76, -0.3));
-        root.add(joint(T, mDark, sx*0.3, 0.76, -0.3, 0.05));
-        root.add(strut(T, [sx*0.3, 0.76, -0.3], [sx*0.5, beamY + 0.02, beamZ + 0.03], 0.06, mDark));
+        root.add(B(T, 0.09, 0.1, 0.16, mDark, sx*0.3, 0.8, -0.38));
+        root.add(joint(T, mDark, sx*0.3, 0.8, -0.38, 0.05));
+        root.add(strut(T, [sx*0.3, 0.8, -0.4], [sx*0.5, beamY + 0.02, beamZ + 0.03], 0.06, mDark));
       }
       const roll = C(T, 0.1, 0.1, 1.0, rawMat(T, 0x2f6d86, .55, .3), 0, 0.28, beamZ - 0.04, 20);
       roll.rotation.z = Math.PI/2; root.add(roll);
@@ -592,20 +592,22 @@ function buildModel(T, id){
         root.add(B(T, 0.06, 0.22, 0.12, mDark, sx, 0.38, beamZ - 0.04));
         root.add(strut(T, [sx, beamY - 0.06, beamZ], [sx, 0.44, beamZ - 0.04], 0.045, mDark));
       }
-      /* 涂料箱 + 出料口 + 送料软管 */
-      root.add(R(T, 0.44, 0.26, 0.4, mAccent, 0, 0.95, 0.14, 0.03));
-      root.add(C(T, 0.05, 0.05, 0.1, mDark, 0, 1.1, 0.14, 12));
-      root.add(hose(T, [[0.14, 1.02, 0.06], [0.22, 0.82, -0.3], [0.16, 0.6, -0.62]], mHose, 0.022));
+      /* 涂料箱：坐在车顶后侧，深色箱盖 + 警示贴 + 侧向出料口，送料软管沿机身左侧绕下去 */
+      root.add(R(T, 0.42, 0.22, 0.34, mAccent, -0.02, 0.93, 0.16, 0.03));
+      root.add(B(T, 0.44, 0.03, 0.36, mDark, -0.02, 1.05, 0.16));
+      root.add(C(T, 0.05, 0.05, 0.08, mDark, -0.14, 1.1, 0.16, 12));
+      root.add(B(T, 0.3, 0.02, 0.02, mHazard, -0.02, 0.99, -0.02));
+      root.add(hose(T, [[-0.24, 1.0, 0.1], [-0.42, 0.82, -0.2], [-0.24, 0.6, -0.6]], mHose, 0.022));
       break;
     }
     case 'putty': {
       root.add(R(T, 0.46, 0.96, 0.46, mMain, 0.2, 1.06, 0, 0.05));
       root.add(R(T, 0.4, 0.06, 0.4, mAccent, 0.2, 1.55, 0, 0.03));
-      /* 料桶：右侧挂桶 + 托架 + 卡箍 */
-      root.add(C(T, 0.13, 0.13, 0.3, mAccent, 0.52, 0.62, 0.14, 18));
-      root.add(C(T, 0.135, 0.135, 0.03, mDark, 0.52, 0.76, 0.14, 18));
-      root.add(B(T, 0.12, 0.04, 0.34, mDark, 0.44, 0.46, 0.14));
-      root.add(hose(T, [[0.46, 0.74, 0.1], [0.2, 0.92, -0.12], [0.02, 0.88, -0.22]], mHose, 0.02));
+      /* 料桶：挂在机身前面偏左（机位一侧），桶身后缘压在机身前面板上，桶座从面板伸出 */
+      root.add(C(T, 0.13, 0.13, 0.3, mAccent, -0.26, 0.62, -0.44, 18));
+      root.add(C(T, 0.135, 0.135, 0.03, mDark, -0.26, 0.76, -0.44, 18));
+      root.add(B(T, 0.34, 0.06, 0.18, mDark, -0.2, 0.44, -0.4));
+      root.add(hose(T, [[-0.26, 0.76, -0.4], [-0.14, 0.9, -0.16], [0.02, 0.88, -0.22]], mHose, 0.02));
       /* 打磨机械臂：车顶左前起臂，斜向前右，端部打磨盘朝作业面 */
       const armP = arm6Axis(T, PAL.orange, 'pad', mEnd, mDark, {padR:0.12});
       armP.position.set(-0.32, 0.8, -0.16);
@@ -618,11 +620,11 @@ function buildModel(T, id){
       root.add(R(T, 0.48, 1.18, 0.48, mMain, 0.2, 1.18, 0, 0.05));
       root.add(R(T, 0.42, 0.06, 0.42, mAccent, 0.2, 1.79, 0, 0.03));
       root.add(B(T, 0.18, 0.02, 0.02, mHazard, 0.2, 1.5, 0.245));
-      /* 涂料桶：右侧挂桶 + 托架 + 卡箍 */
-      root.add(C(T, 0.13, 0.13, 0.32, mAccent, 0.52, 0.63, 0.16, 18));
-      root.add(C(T, 0.135, 0.135, 0.03, mDark, 0.52, 0.78, 0.16, 18));
-      root.add(B(T, 0.12, 0.04, 0.34, mDark, 0.44, 0.46, 0.16));
-      for(const sx of [-1, 1]) root.add(B(T, 0.03, 0.16, 0.03, mDark, 0.52, 0.5, 0.16 + sx*0.12));
+      /* 涂料桶：挂在机身前面偏左，桶座从前面板伸出，两道立筋压住桶身 */
+      root.add(C(T, 0.13, 0.13, 0.32, mAccent, -0.26, 0.63, -0.46, 18));
+      root.add(C(T, 0.135, 0.135, 0.03, mDark, -0.26, 0.78, -0.46, 18));
+      root.add(B(T, 0.34, 0.06, 0.18, mDark, -0.2, 0.44, -0.42));
+      for(const sx of [-1, 1]) root.add(B(T, 0.03, 0.16, 0.03, mDark, -0.26 + sx*0.12, 0.5, -0.46));
       /* 喷涂机械臂：车顶左前起臂，斜向前右，喷枪朝外 */
       const armPa = arm6Axis(T, PAL.orange, 'spray', mEnd, mDark);
       armPa.position.set(-0.32, 0.8, -0.16);
