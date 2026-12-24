@@ -250,9 +250,23 @@ function closeModel(){
   if(loopTimer){ clearInterval(loopTimer); loopTimer=0; }
 }
 
-document.querySelectorAll(".view3d").forEach(btn=>{
-  btn.addEventListener("click",()=>openModel(btn.dataset.id));
-});
+/* 事件委托：卡片由 app.js 动态渲染，且手机上偶发 click 被吞，click + pointerup 双通道兜底 */
+function openByTarget(t){
+  const btn=t&&t.closest?t.closest(".view3d"):null;
+  if(!btn) return false;
+  if(btn.dataset.id) openModel(btn.dataset.id);
+  return true;
+}
+document.addEventListener("click",e=>{ if(openByTarget(e.target)) { if(e.cancelable) e.preventDefault(); } },true);
+document.addEventListener("pointerup",e=>{
+  if(e.pointerType==="mouse") return;
+  const t=e.target;
+  setTimeout(()=>{ if(!overlay.classList.contains("open")) openByTarget(t); },260);
+},true);
+/* 触摸设备把提示语换成手势版，避免手机上写“右键拖动” */
+const hintEl=document.querySelector(".model-hint");
+const coarse=matchMedia&&matchMedia("(pointer:coarse)").matches;
+if(hintEl&&coarse) hintEl.textContent="单指旋转 · 双指缩放/平移";
 closeBtn.addEventListener("click",closeModel);
 autoBtn.addEventListener("click",()=>{
   if(!controls) return;
