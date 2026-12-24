@@ -139,7 +139,11 @@ function el(tag, cls, text){
 /* 图片加载加固：jsDelivr 镜像优先 -> 同源兜底 -> 失败换占位，避免移动端并发破图 */
 const IMG_CDN="https://cdn.jsdelivr.net/gh/Jk150531/construction-robot-atlas@main/";
 function wireShot(im, path){
-  const tries=[IMG_CDN+path, path];
+  const sm=/\.jpg$/.test(path) ? path.replace(/^(.*)assets\/img\//,"$1assets/img/sm/").replace(/\.jpg$/,".webp") : null;
+  const tries=[];
+  if(sm) tries.push(IMG_CDN+sm);
+  if(sm) tries.push(sm);
+  tries.push(IMG_CDN+path); tries.push(path);
   let k=0;
   im.dataset.src=tries[0];
   im.addEventListener("error",()=>{
