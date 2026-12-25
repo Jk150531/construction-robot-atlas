@@ -138,11 +138,50 @@ function el(tag, cls, text){
 }
 /* 图片加载加固：jsDelivr 镜像优先 -> 同源兜底 -> 失败换占位，避免移动端并发破图 */
 const IMG_CDN="https://cdn.jsdelivr.net/gh/Jk150531/construction-robot-atlas@main/";
+/* 国内 CDN（豆包图床）直连，微信/移动弱网优先走这里 */
+const DCDN={
+"assets/img/coat.jpg":"https://aka.doubaocdn.com/s/CGZVUx9n4Z",
+"assets/img/facade.jpg":"https://aka.doubaocdn.com/s/oEg2c1HGzH",
+"assets/img/grind.jpg":"https://aka.doubaocdn.com/s/313V8SojeC",
+"assets/img/layOut.jpg":"https://aka.doubaocdn.com/s/VsUXhyKl74",
+"assets/img/level.jpg":"https://aka.doubaocdn.com/s/PpMzjsOUZB",
+"assets/img/measure.jpg":"https://aka.doubaocdn.com/s/c0o5wHAoge",
+"assets/img/paint.jpg":"https://aka.doubaocdn.com/s/Zmu84yaykv",
+"assets/img/panelInstall.jpg":"https://aka.doubaocdn.com/s/BtJx6dNGCF",
+"assets/img/panelMove.jpg":"https://aka.doubaocdn.com/s/KoKJ8zjou8",
+"assets/img/pipeDetect.jpg":"https://aka.doubaocdn.com/s/LUmVBuLb3Y",
+"assets/img/pipeRepair.jpg":"https://aka.doubaocdn.com/s/Y91AohjfqA",
+"assets/img/putty.jpg":"https://aka.doubaocdn.com/s/riJjh6K1Kg",
+"assets/img/screed.jpg":"https://aka.doubaocdn.com/s/UUDwLIuSWu",
+"assets/img/tile.jpg":"https://aka.doubaocdn.com/s/AcJdGVrhBu",
+"assets/img/trowel.jpg":"https://aka.doubaocdn.com/s/2hGj9rVPq8",
+"assets/img/sm/coat.webp":"https://aka.doubaocdn.com/s/Ns43v9SLJK",
+"assets/img/sm/facade.webp":"https://aka.doubaocdn.com/s/MsGFwWFzsE",
+"assets/img/sm/grind.webp":"https://aka.doubaocdn.com/s/4hEKRUCk6q",
+"assets/img/sm/layOut.webp":"https://aka.doubaocdn.com/s/8bQtde6TiM",
+"assets/img/sm/level.webp":"https://aka.doubaocdn.com/s/PAH65n44br",
+"assets/img/sm/measure.webp":"https://aka.doubaocdn.com/s/N68HsuSMJ5",
+"assets/img/sm/paint.webp":"https://aka.doubaocdn.com/s/dzrBCMku33",
+"assets/img/sm/panelInstall.webp":"https://aka.doubaocdn.com/s/s64tODHYon",
+"assets/img/sm/panelMove.webp":"https://aka.doubaocdn.com/s/4HWs890Ut0",
+"assets/img/sm/pipeDetect.webp":"https://aka.doubaocdn.com/s/uGDUiSJ1Jr",
+"assets/img/sm/pipeRepair.webp":"https://aka.doubaocdn.com/s/j4I0CJgmUP",
+"assets/img/sm/putty.webp":"https://aka.doubaocdn.com/s/6KwPCdNIHU",
+"assets/img/sm/screed.webp":"https://aka.doubaocdn.com/s/yOIFh19GiD",
+"assets/img/sm/tile.webp":"https://aka.doubaocdn.com/s/UIylojZcVj",
+"assets/img/sm/trowel.webp":"https://aka.doubaocdn.com/s/7kPP8MWaK3"
+};
+
 function wireShot(im, path){
   const sm=/\.jpg$/.test(path) ? path.replace(/^(.*)assets\/img\//,"$1assets/img/sm/").replace(/\.jpg$/,".webp") : null;
   const tries=[];
-  if(sm){ tries.push(sm); tries.push(IMG_CDN+sm); }
+  const d1=DCDN[path]||null, d0=(sm&&DCDN[sm])||null;
+  if(d1) tries.push(d1);
+  if(d0) tries.push(d0);
+  if(sm) tries.push(sm);
   tries.push(path); tries.push(IMG_CDN+path);
+  if(sm) tries.push(IMG_CDN+sm);
+
   let k=0, timer=null;
   const arm=()=>{
     clearTimeout(timer);
