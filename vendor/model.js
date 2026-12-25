@@ -8,7 +8,7 @@ import { ROBOTS } from "./app.js";
 
 /* 真机级 GLB（多视角实拍图生 3D 重建产物，落在 vendor/models/real/）。
    facade / panelMove 已下线：当初只有单张参考图，几何细节是模型臆补的，不是真机形态，改走实拍大图。 */
-const REAL_IDS=["level","screed","grind","coat","measure","layOut","trowel","panelInstall","putty","tile","pipeDetect","pipeRepair","panelMove"];
+const REAL_IDS=["level","screed","grind","coat","measure","layOut","trowel","panelInstall","putty","tile","pipeDetect","pipeRepair","panelMove","paint"];
 /* 用 import.meta.url 拼绝对地址：FileLoader 是相对页面解析的，写相对路径在子目录部署时会 404 */
 const REAL_MODELS={};
 REAL_IDS.forEach(id=>{ REAL_MODELS[id]=new URL("./models/real/"+id+".glb",import.meta.url).href; });
