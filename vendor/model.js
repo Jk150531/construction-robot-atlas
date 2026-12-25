@@ -231,10 +231,11 @@ function loadProcedural(id){
 
 let gltfLoader=null, loadSeq=0;
 
-function loadReal(id,token){
+function loadReal(id,token,attempt){
+  attempt=attempt||0;
   if(!gltfLoader){ gltfLoader=new GLTFLoader(); gltfLoader.setMeshoptDecoder(MeshoptDecoder); }
-  statusEl.textContent="真机模型载入中…";
-  gltfLoader.load(REAL_MODELS[id],g=>{
+  statusEl.textContent=attempt?"真机模型载入中…（重试）":"真机模型载入中…";
+  gltfLoader.load(REAL_MODELS[id]+(attempt?"?r="+Date.now():""),g=>{
     if(token!==loadSeq) return;              /* 用户已经切到别的机型，丢掉这次结果 */
     const root=g.scene;
     root.traverse(o=>{
@@ -261,6 +262,7 @@ function loadReal(id,token){
   },err=>{
     if(token!==loadSeq) return;
     const msg=(err&&(err.message||err.type))||String(err);
+    if(attempt<1){ setTimeout(()=>{ if(token===loadSeq) loadReal(id,token,1); },900); return; }
     loadProcedural(id);
     statusEl.textContent="真机模型载入失败（"+msg+"），已回退结构模型";
   });
