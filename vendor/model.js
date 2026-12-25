@@ -266,11 +266,44 @@ function loadReal(id,token){
   });
 }
 
+/* 没有真机 GLB 的机型：不拿拼装几何糊弄，直接上实拍大图，点图放大 */
+function removePhoto(){
+  const old=stage.querySelector(".photo-view");
+  if(old) old.remove();
+  if(canvas) canvas.style.display="";
+  if(typeof autoBtn!=="undefined" && autoBtn) autoBtn.style.display="";
+  if(typeof resetBtn!=="undefined" && resetBtn) resetBtn.style.display="";
+  if(hintEl) hintEl.textContent = coarseHint ? "单指旋转 · 双指缩放/平移" : "拖动旋转 · 滚轮缩放 · 右键平移";
+}
+function photoView(id){
+  const r=ROBOTS.find(x=>x.id===id);
+  removePhoto();
+  const box=document.createElement("div");
+  box.className="photo-view";
+  box.setAttribute("style","position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;background:#0b0e13;overflow:hidden");
+  const im=document.createElement("img");
+  im.alt=(r?r.name:"")+"实拍图";
+  im.setAttribute("style","max-width:100%;max-height:100%;object-fit:contain;transition:transform .25s ease;transform-origin:center center");
+  const base=r?r.photo:"";
+  const sm=base.replace("assets/img/","assets/img/sm/").replace(/\.jpg$/,".webp");
+  im.src=sm;
+  im.addEventListener("error",()=>{ if(im.src.indexOf("/sm/")!==-1){ im.src=base; } });
+  let zoom=false;
+  im.addEventListener("click",()=>{ zoom=!zoom; im.style.transform=zoom?"scale(2.1)":""; });
+  box.appendChild(im);
+  stage.appendChild(box);
+  if(canvas) canvas.style.display="none";
+  if(autoBtn) autoBtn.style.display="none";
+  if(resetBtn) resetBtn.style.display="none";
+  if(hintEl) hintEl.textContent="点图放大 · 再点还原";
+  statusEl.textContent="就绪 · 实拍大图（该机型 3D 扫描待生成，点图可放大）";
+}
+
 function loadModel(id){
   disposeModel();
   const token=++loadSeq;
-  if(REAL_MODELS[id]) loadReal(id,token);
-  else loadProcedural(id);
+  if(REAL_MODELS[id]){ removePhoto(); loadReal(id,token); }
+  else photoView(id);
 }
 
 function openModel(id){
@@ -310,6 +343,15 @@ function closeModel(){
   if(loopTimer){ clearInterval(loopTimer); loopTimer=0; }
 }
 
+/* 没有真机扫描模型的机型，按钮文案改成“实拍大图”，不误导成 3D */
+document.querySelectorAll(".view3d").forEach(b=>{
+  if(b.dataset && b.dataset.id && !REAL_MODELS[b.dataset.id]){
+    const ic=b.firstElementChild, tx=b.lastElementChild;
+    if(tx && tx!==ic) tx.textContent="查看实拍大图";
+    if(ic) ic.textContent="🖼";
+  }
+});
+
 /* 事件委托：卡片由 app.js 动态渲染，且手机上偶发 click 被吞，click + pointerup 双通道兜底 */
 function openByTarget(t){
   const btn=t&&t.closest?t.closest(".view3d"):null;
@@ -328,6 +370,7 @@ const hintEl=document.querySelector(".model-hint");
 const coarse=(navigator.maxTouchPoints||0)>0
   ||(window.matchMedia&&matchMedia("(pointer:coarse)").matches)
   ||/iPhone|iPad|iPod|Android|Mobile/i.test(navigator.userAgent||"");
+const coarseHint=!!coarse;
 if(hintEl&&coarse) hintEl.textContent="单指旋转 · 双指缩放/平移";
 closeBtn.addEventListener("click",closeModel);
 autoBtn.addEventListener("click",()=>{
