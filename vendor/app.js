@@ -175,17 +175,15 @@ const DCDN={
 function wireShot(im, path){
   const sm=/\.jpg$/.test(path) ? path.replace(/^(.*)assets\/img\//,"$1assets/img/sm/").replace(/\.jpg$/,".webp") : null;
   const tries=[];
-  const d1=DCDN[path]||null, d0=(sm&&DCDN[sm])||null;
-  if(d1) tries.push(d1);
-  if(d0) tries.push(d0);
   if(sm) tries.push(sm);
-  tries.push(path); tries.push(IMG_CDN+path);
+  tries.push(path);
   if(sm) tries.push(IMG_CDN+sm);
+  tries.push(IMG_CDN+path);
 
   let k=0, timer=null;
   const arm=()=>{
     clearTimeout(timer);
-    timer=setTimeout(()=>{ if(im.naturalWidth===0 && k<tries.length-1){ k++; im.src=tries[k]; arm(); } }, 6000);
+    timer=setTimeout(()=>{ if(im.naturalWidth===0 && k<tries.length-1){ k++; im.src=tries[k]; arm(); } }, 4000);
   };
   const fail=()=>{
     clearTimeout(timer);
